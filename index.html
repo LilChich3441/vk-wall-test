@@ -30,6 +30,23 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
  <button type="button" id="photoPermission" disabled>Проверить доступ к фото</button>
  <div role="status" id="photoResult" style="margin-top:8px">Ожидание подключения к ВК…</div>
 </section>
+<section class="card" style="padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px">
+ <b>Тест одного фото · пост № 30</b>
+ <p class="muted">Только закрытая группа 243347949. Первый шаг проверяет запись без изменений.</p>
+ <div class="row">
+  <button type="button" id="labRead" disabled>Проверить пост № 30</button>
+  <button type="button" id="labVerify" class="sec" hidden>Перепроверить без удаления</button>
+ </div>
+ <div id="labReport" style="white-space:pre-wrap;margin:10px 0" role="status" aria-live="polite"></div>
+ <div id="labConfirm" hidden>
+  <p>Удаление затронет сам снимок и все места, где он использован. Восстановление не гарантировано. Сначала убедитесь, что это одноразовый тестовый JPEG и его копия сохранена.</p>
+  <label>Для подтверждения введите номер фото <input id="labNumber" autocomplete="off" inputmode="numeric" maxlength="9" style="font:inherit;width:130px;padding:7px"></label>
+  <div class="row" style="margin-top:12px">
+   <button id="labDelete" type="button" style="background:#b62436;color:white" disabled>Удалить только это фото</button>
+   <button type="button" class="sec" id="labCancel">Отмена</button>
+  </div>
+ </div>
+</section>
 <div class="muted" id="sub">Загрузка…</div>
 
 <div class="card">
@@ -216,4 +233,5 @@ $("bMake").onclick = async () => {
   } catch (e) { log("не получилось: " + e.message) }
 };
 </script><script src="photo-access.js?v=1"></script>
+<script src="photo-trial.js?v=1"></script>
 </body></html>
