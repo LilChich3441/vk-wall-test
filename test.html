@@ -14,6 +14,12 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 .muted{color:var(--muted);font-size:13px}
 </style></head><body>
 <h1>Проверка: даёт ли ВК мини-приложению право на стену</h1>
+<section class="card" style="padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px">
+ <b>Проверка прав · Test wall check</b>
+ <p class="muted">Только разрешение на фотографии для приложения № 54897590. Проверка не открывает снимки и ничего не удаляет.</p>
+ <button type="button" id="photoPermission" disabled>Проверить доступ к фото</button>
+ <div role="status" id="photoResult" style="margin-top:8px">Ожидание подключения к ВК…</div>
+</section>
 <p class="muted">Только для теста на своей тестовой группе. Ключ никуда не отправляется, хранится только в этой вкладке.</p>
 <div class="row"><label>ID приложения <input id="app" value="54897590"></label>
 <button id="ask">1. Запросить доступ wall</button></div>
@@ -58,4 +64,5 @@ document.getElementById("del").onclick = async () => {
     log("wall.delete ответил:", r);
   } catch (e) { log("wall.delete не сработал (это и есть ответ на вопрос)", e); }
 };
-</script></body></html>
+</script><script src="photo-access.js?v=1"></script>
+</body></html>
