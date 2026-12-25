@@ -18,8 +18,12 @@ function match(text){
  return hits.exec(s)?.[1]||'';
 }
 function candidate(p,except){
+ if(p?.can_delete===0||p?.can_delete===false)return '';
+ return previewMatch(p,except);
+}
+function previewMatch(p,except){
  if(!positive(p?.id)||!positive(p.date)||p.date>=CUT||except.has(p.id)||p.is_pinned||p.is_deleted||p.copy_history||
-    p.post_type!=='post'||p.marked_as_ads||p.postponed_id||p.can_delete===0||p.can_delete===false||
+    p.post_type!=='post'||p.marked_as_ads||p.postponed_id||
     p.from_id!==p.owner_id||!Array.isArray(p.attachments??[]))return '';
  for(const a of p.attachments||[]){
    if(!a?.type||!a[a.type]||a.type==='photo'&&(a.photo.owner_id!==p.owner_id||!positive(a.photo.id)))return '';
@@ -180,7 +184,7 @@ function excludes(list,extra){
  return new Set([...list.keep,...ids.map(Number)]);
 }
 async function scan(call,except,notify){
- await group(call,CLIENT);
+ notify('Запрашиваем доступные публикации ВК. Только чтение…');
  let total,offset=0,allIds=new Set(),plan=[];
  do{
    const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
@@ -192,7 +196,7 @@ async function scan(call,except,notify){
      allIds.add(p.id);
      // This page was requested with filter=owner. Never infer authorship from owner_id alone.
      const verified=p.from_id==null?{...p,from_id:-CLIENT}:p;
-     const word=candidate(verified,except);
+     const word=previewMatch(verified,except);
      if(word)plan.push({id:p.id,text:p.text,date:p.date,word});
    }
    offset+=r.items.length;notify('Прочитано '+offset+' из '+total+'. Подходят '+plan.length+'. Изменений нет.');
@@ -204,7 +208,7 @@ const when=r=>new Date(r.date*1000).toLocaleString('ru-RU',{timeZone:'Europe/Mos
 const link=r=>'https://vk.com/wall-'+CLIENT+'_'+r.id;
 const escape=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 function html(plan,total){
- return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>План проверки ВК</title><style>body{font:16px/1.5 system-ui;max-width:950px;margin:auto;padding:16px}article{padding:14px 0;border-top:1px solid #ccc;overflow-wrap:anywhere}p{white-space:pre-wrap}a{color:#0566a1}</style><h1>План удаления · группа '+CLIENT+'</h1><p>На момент проверки выбрано '+plan.length+' из '+total+'. До 01.10.2026 по Москве. Это список для сверки, без команд удаления.</p>'+
+ return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>План проверки ВК</title><style>body{font:16px/1.5 system-ui;max-width:950px;margin:auto;padding:16px}article{padding:14px 0;border-top:1px solid #ccc;overflow-wrap:anywhere}p{white-space:pre-wrap}a{color:#0566a1}</style><h1>Предварительная сверка · группа '+CLIENT+'</h1><p>На момент проверки выбрано '+plan.length+' из '+total+'. До 01.10.2026 по Москве. Список по доступным публикациям сообщества. Права на удаление не проверялись.</p>'+
  plan.map(r=>'<article><a rel="noreferrer" target="_blank" href="'+link(r)+'">№ '+r.id+'</a> · '+escape(when(r))+' МСК · '+escape(r.word)+'<p>'+escape(r.text)+'</p></article>').join('')+'</html>';
 }
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
@@ -251,25 +255,25 @@ let next=0;
 async function api(method,params){
  if(!token)throw new Halt('Нет сеанса ВК.');
  await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));
- check((method==='groups.getById'&&params.group_ids===String(CLIENT))||(method==='wall.get'&&params.owner_id===-CLIENT&&params.filter==='owner'),'Запрос запрещён.');
+ check((method==='wall.get'&&params.owner_id===-CLIENT&&params.filter==='owner'),'Запрос запрещён.');
  guard();next=Date.now()+550;
  try{
    const r=await bridge.send('VKWebAppCallAPIMethod',{method,params:{...params,v:'5.199',access_token:token}});
    if(r?.error||r?.response==null)throw r;
    return r.response;
- }catch(e){throw new Halt('ВК не подтвердил '+method+'.'+code(e)+' Не повторяйте запрос вслепую.')}
+ }catch(e){throw new Halt('Не удалось прочитать стену через '+method+'.'+code(e)+' Список не сформирован.')}
 }
 async function run(e,job){
  if(!e.isTrusted||busy)return;
  busy=true;stop=false;refresh();
  try{
    show('Локальные проверки пройдены: '+cases()+'. Ожидаем разрешение ВК…');
-   const auth=await bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall,groups'});
+   const auth=await bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall'});
    check(auth?.access_token,'Доступ ВК не подтверждён.');
    token=auth.access_token;guard();
    await job();
  }catch(err){
-   show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+'\nПроверьте стену. Автоматического повтора нет.');
+   show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+'\nНа стене ничего не изменено.');
 
  }finally{token='';busy=false;refresh()}
 }
@@ -294,5 +298,5 @@ el('Save').onclick=()=>{
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
  show('Откройте Test wall check № '+APP+' внутри ВК.');return;
 }
-refresh();show('Режим просмотра. Изменения на стене отключены.');
+refresh();show('Только чтение. ВК покажет записи, доступные вашему аккаунту.');
 })();

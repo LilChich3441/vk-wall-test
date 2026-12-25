@@ -34,7 +34,7 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Проверка по словам · версия 1.3</small>
+<small>Проверка по словам · версия 1.4</small>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
 <div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
 <details id="wpClient" open>
@@ -43,7 +43,7 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 <label>Дополнительные номера для сохранения, через запятую
 <input class="wpInput" id="wpSkip" inputmode="numeric" autocomplete="off"></label>
 <button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
-<p class="muted">Сверяем публикации сообщества через фильтр ВК owner. Доступны только просмотр и сохранение списка.</p>
+<p class="muted">Проверяем доступные вашему аккаунту публикации сообщества. Права редактора для запуска не требуются. Доступны только просмотр и сохранение списка.</p>
 <div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div>
 </details>
 <details><summary>Что защищено</summary>
@@ -52,4 +52,4 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="wall-pilot.js?v=13"></script></body></html>
+<script src="wall-pilot.js?v=14"></script></body></html>
