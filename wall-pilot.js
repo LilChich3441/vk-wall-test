@@ -85,8 +85,29 @@ function canon(s){
     return n>0&&n<=0x10ffff?String.fromCodePoint(n):m;
   }).replace(/[\u200b\ufeff]/g,'').replace(/\s+/gu,' ').trim();
 }
-function verifyLab(raw,rec){
- const p=identity(raw,LAB),id=p.id;
+// Only for this closed lab. owner_id alone identifies the wall, not the author.
+async function labOwners(call,rows){
+ if(!rows.some(p=>!p.is_deleted&&p.from_id==null))return [];
+ const r=await call('wall.get',{owner_id:-LAB,filter:'owner',count:100,offset:0});
+ check(Array.isArray(r?.items),'ВК не вернул список публикаций сообщества.');
+ return r.items;
+}
+function confirmLabAuthor(p,owners){
+ if(p.from_id!=null)return p;
+ const matches=owners.filter(x=>x?.id===p.id);
+ const q=matches[0];
+ check(matches.length===1&&q.owner_id===-LAB&&!q.is_deleted&&q.date===p.date&&
+       (q.from_id==null||q.from_id===-LAB)&&q.post_type==='post'&&canon(q.text)===canon(p.text),
+       '№ '+p.id+' — автор отсутствует и публикацию не удалось подтвердить через фильтр ВК owner.');
+ // Normalize only after independent verification. Never persist inferred IDs.
+ return {...p,from_id:-LAB};
+}
+async function recheckLab(call,rec){
+ const p=await fetchPost(call,LAB,rec.id);
+ return verifyLab(p,rec,await labOwners(call,[p]));
+}
+function verifyLab(raw,rec,owners){
+ const p=confirmLabAuthor(identity(raw,LAB),owners),id=p.id;
  check(id===rec.id,'ВК вернул другой номер.');
  const fields=[];
  if(p.from_id!==-LAB)fields.push('автор '+(p.from_id==null?'не указан':Number(p.from_id)>0?'личный профиль':'другое сообщество'));
@@ -120,6 +141,7 @@ async function resume(call,notify,storage){
  await group(call,LAB);
  const response=items(await call('wall.getById',{posts:records.map(r=>'-'+LAB+'_'+r.id).join(',')}));
  check(Array.isArray(response)&&response.every(p=>p?.owner_id===-LAB&&records.some(r=>r.id===p.id))&&new Set(response.map(p=>p.id)).size===response.length,'ВК вернул неверный набор записей.');
+ const owners=await labOwners(call,response);
  const failures=[];
  for(const rec of records){
    const p=response.find(x=>x.id===rec.id);
@@ -127,7 +149,7 @@ async function resume(call,notify,storage){
    if(!rec.control&&prior==='ok'&&(!p||p.is_deleted===1)){done.add(rec.id);continue}
    if(!p||p.is_deleted){failures.push('№ '+rec.id+' — запись недоступна.');continue}
    if(prior){failures.push('№ '+rec.id+' — ранее отправлен запрос. Повтор заблокирован.');continue}
-   try{verifyLab(p,rec);rec.snapshot=stamp(p);if(!rec.control)pending.push(rec)}
+   try{rec.snapshot=stamp(verifyLab(p,rec,owners));if(!rec.control)pending.push(rec)}
    catch(e){if(!(e instanceof Halt))throw e;failures.push(e.message)}
  }
  check(failures.length===0,failures.join('\n'));
@@ -135,7 +157,7 @@ async function resume(call,notify,storage){
  for(const rec of pending){
    const id=rec.id;
    status('Сверяем № '+id+' перед удалением…');
-   const p=verifyLab(await fetchPost(call,LAB,id),rec);
+   const p=await recheckLab(call,rec);
    check(id>=32&&id<=37&&stamp(p)===rec.snapshot,'№ '+id+' изменился после сверки.');
    const k=state(id);
    check(!storage.getItem(k),'Повторная попытка заблокирована.');
@@ -145,7 +167,7 @@ async function resume(call,notify,storage){
    await gone(call,LAB,id);
    storage.setItem(k,'ok');done.add(id);
  }
- for(const rec of records.slice(6))verifyLab(await fetchPost(call,LAB,rec.id),rec);
+ for(const rec of records.slice(6))await recheckLab(call,rec);
  check(done.size===6,'Проверка неполная.');
  status('Тест пройден. № 32–37 удалены. № 38 и 39 с исключениями сохранены. Дата отбора моделировалась.');
  return [...done];
