@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Проверка доступа к стене</title>
+<title>Проверка стены</title>
 <style>
 :root{--bg:#fff;--text:#222;--muted:#818c99;--line:#e7e8ec;--accent:#2688eb}
 @media (prefers-color-scheme:dark){:root{--bg:#19191a;--text:#e1e3e6;--muted:#939393;--line:#363738;--accent:#529ef4}}
@@ -13,7 +13,7 @@ button{font:inherit;padding:7px 14px;border-radius:8px;border:0;background:var(-
 pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);padding:10px;border-radius:8px;font-size:13px;max-height:50vh;overflow:auto}
 .muted{color:var(--muted);font-size:13px}
 </style></head><body>
-<h1>Проверка: даёт ли ВК мини-приложению право на стену</h1>
+<h1>Проверка стены · только просмотр</h1>
 <section class="card" id="wallPilot">
 <style>
 #wallPilot{padding:16px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--card,rgba(127,127,127,.05))}
@@ -24,98 +24,22 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Проверка по словам · версия 1.2</small>
-<h2>Тест в закрытой группе № 243347949</h2>
-<p>Новых постов не будет. Сначала проверим все 8 записей серии 8EDB4D61F94E. Если всё совпадёт, удалим только № 32–37 и проверим, что № 38 и 39 с исключениями остались.</p>
-<button type="button" id="wpRun" disabled>Продолжить тест № 32–39</button>
+<small>Проверка по словам · версия 1.3</small>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
 <div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
-<details id="wpClient">
+<details id="wpClient" open>
 <summary><b>МногоПутешественники · проверка стены № 166540421</b></summary>
 <p>Только посты до 1 октября 2026 года, 00:00 МСК. Целые слова «анонс», «цена», «стоимость», «запись», «ссылка», «записаться». Исключения имеют приоритет. Отдельные фотографии не удаляются.</p>
 <label>Дополнительные номера для сохранения, через запятую
 <input class="wpInput" id="wpSkip" inputmode="numeric" autocomplete="off"></label>
 <button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
-<p class="muted">Проверка ничего не публикует. Сначала сохраните архив и проверьте список. Удаление поста затрагивает его обсуждение. Восстановление не гарантировано.</p>
+<p class="muted">Сверяем публикации сообщества через фильтр ВК owner. Доступны только просмотр и сохранение списка.</p>
 <div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div>
-<div id="wpActions" hidden>
-<button id="wpFirst" type="button" disabled>Проверить и удалить одну запись</button>
-<button id="wpRest" type="button" class="red" disabled>Запустить остальные</button>
-</div>
-<div id="wpConfirm" hidden><p id="wpQuestion"></p><button id="wpYes" type="button" class="red">Подтвердить удаление</button><button type="button" class="sec" id="wpNo">Отмена</button></div>
 </details>
 <details><summary>Что защищено</summary>
-<p>Посетили, благодарим, побывали, поделиться, в фотоальбоме, фотоальбом:, Фото:, Многопутешественников, Многопутешественники, Больше фото:, познакомились. Сохраняются хештеги с окончанием МП, прежние защищённые номера и дополнительные исключения. Закрепы, репосты, сомнительные вложения и специальные записи пропускаются.</p></details>
+<p>Посетили, благодарим, побывали, поделиться, в фотоальбоме, фотоальбом:, Фото:, Многопутешественников, Многопутешественники, Больше фото:, познакомились. Сохраняются хештеги с окончанием МП, #ЦифровойКодЛета и #ПалитраМногопутешественника, благотворительные и бесплатные записи, прежние защищённые номера и дополнительные исключения. Закрепы, репосты, сомнительные вложения и специальные записи пропускаются.</p></details>
 </section>
-<details id="legacyWall"><summary>Предыдущие инструменты · старые правила</summary>
-<section class="card" style="padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px">
- <b>Проверка прав · Test wall check</b>
- <p class="muted">Только разрешение на фотографии для приложения № 54897590. Проверка не открывает снимки и ничего не удаляет.</p>
- <button type="button" id="photoPermission" disabled>Проверить доступ к фото</button>
- <div role="status" id="photoResult" style="margin-top:8px">Ожидание подключения к ВК…</div>
-</section>
-<section class="card" style="padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px">
- <b>Тест одного фото · пост № 30</b>
- <p class="muted">Только закрытая группа 243347949. Первый шаг проверяет запись без изменений.</p>
- <div class="row">
-  <button type="button" id="labRead" disabled>Проверить пост № 30</button>
-  <button type="button" id="labVerify" class="sec" hidden>Перепроверить без удаления</button>
- </div>
- <div id="labReport" style="white-space:pre-wrap;margin:10px 0" role="status" aria-live="polite"></div>
- <div id="labConfirm" hidden>
-  <p>Удаление затронет сам снимок и все места, где он использован. Восстановление не гарантировано. Сначала убедитесь, что это одноразовый тестовый JPEG и его копия сохранена.</p>
-  <label>Для подтверждения введите номер фото <input id="labNumber" autocomplete="off" inputmode="numeric" maxlength="9" style="font:inherit;width:130px;padding:7px"></label>
-  <div class="row" style="margin-top:12px">
-   <button id="labDelete" type="button" style="background:#b62436;color:white" disabled>Удалить только это фото</button>
-   <button type="button" class="sec" id="labCancel">Отмена</button>
-  </div>
- </div>
-</section>
-<p class="muted">Только для теста на своей тестовой группе. Ключ никуда не отправляется, хранится только в этой вкладке.</p>
-<div class="row"><label>ID приложения <input id="app" value="54897590"></label>
-<button id="ask">1. Запросить доступ wall</button></div>
-<div class="row"><label>ID группы (цифры) <input id="gid" placeholder="например 123456"></label>
-<button id="read">2. Прочитать 3 поста</button></div>
-<div class="row"><label>Номер поста <input id="pid" placeholder="только тестовый!"></label>
-<button id="del">3. Удалить этот пост</button></div>
-<pre id="out">Нажмите 1.</pre>
-</details>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script>
-const bridge = window.vkBridge;
-const out = document.getElementById("out");
-let token = "", scope = "";
-const log = (t, o) => { out.textContent = t + (o === undefined ? "" : "\n" + JSON.stringify(o, null, 2)); };
-bridge.send("VKWebAppInit").catch(e => log("Не удалось подключиться к ВК (страницу нужно открыть внутри ВК)", e));
-document.getElementById("ask").onclick = async () => {
-  try {
-    const r = await bridge.send("VKWebAppGetAuthToken", { app_id: +document.getElementById("app").value, scope: "wall,groups" });
-    token = r.access_token; scope = r.scope;
-    log("Ответ ВК. Выданные права (scope): " + JSON.stringify(scope) + (String(scope).includes("wall") ? "\nПраво wall ВЫДАНО" : "\nПраво wall НЕ выдано"));
-  } catch (e) { log("ВК отказал в выдаче ключа", e); }
-};
-async function api(method, params) {
-  return bridge.send("VKWebAppCallAPIMethod", { method, params: Object.assign({ v: "5.199", access_token: token }, params) });
-}
-document.getElementById("read").onclick = async () => {
-  if (!token) return log("Сначала шаг 1");
-  try {
-    const r = await api("wall.get", { owner_id: -Math.abs(+document.getElementById("gid").value), count: 3 });
-    log("wall.get работает. Посты:", (r.response.items || []).map(p => ({ id: p.id, text: (p.text || "").slice(0, 80) })));
-  } catch (e) { log("wall.get не сработал", e); }
-};
-document.getElementById("del").onclick = async () => {
-  if (!token) return log("Сначала шаг 1");
-  const gid = Math.abs(+document.getElementById("gid").value), pid = +document.getElementById("pid").value;
-  if (!gid || !pid) return log("Укажите группу и номер тестового поста");
-  const b = document.getElementById("del");
-  if (b.dataset.sure !== pid + "_" + gid) { b.dataset.sure = pid + "_" + gid; b.textContent = "Точно удалить пост " + pid + "? Нажмите ещё раз"; return; }
-  b.dataset.sure = ""; b.textContent = "3. Удалить этот пост";
-  try {
-    const r = await api("wall.delete", { owner_id: -gid, post_id: pid });
-    log("wall.delete ответил:", r);
-  } catch (e) { log("wall.delete не сработал (это и есть ответ на вопрос)", e); }
-};
-</script><script src="photo-access.js?v=1"></script>
-<script src="photo-trial.js?v=1"></script>
-<script src="list.js"></script><script src="wall-pilot.js?v=12"></script></body></html>
+<script src="list.js"></script>
+<script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
+<script src="wall-pilot.js?v=13"></script></body></html>

@@ -183,27 +183,22 @@ async function scan(call,except,notify){
  await group(call,CLIENT);
  let total,offset=0,allIds=new Set(),plan=[];
  do{
-   const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'all'});
+   const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
    if(total===undefined)total=r.count;
    check(Number.isSafeInteger(total)&&total>=0&&r.count===total&&Array.isArray(r.items)&&(r.items.length||!total),'Стена изменилась или получен неполный ответ.');
    for(const p of r.items){
      identity(p,CLIENT);
      check(!allIds.has(p.id),'Повтор номера при чтении стены. Нужна повторная проверка.');
      allIds.add(p.id);
-     const word=candidate(p,except);
-     if(word)plan.push({id:p.id,text:p.text,date:p.date,word,snapshot:stamp(p)});
+     // This page was requested with filter=owner. Never infer authorship from owner_id alone.
+     const verified=p.from_id==null?{...p,from_id:-CLIENT}:p;
+     const word=candidate(verified,except);
+     if(word)plan.push({id:p.id,text:p.text,date:p.date,word});
    }
    offset+=r.items.length;notify('Прочитано '+offset+' из '+total+'. Подходят '+plan.length+'. Изменений нет.');
  }while(offset<total);
  check(offset===total,'Размер стены изменился.');
  return {total,plan};
-}
-async function removeClient(call,rec,except,lock){
- const p=await fetchPost(call,CLIENT,rec.id);
- check(candidate(p,except)===rec.word&&!!rec.word&&stamp(p)===rec.snapshot,'Изменены данные № '+p.id+'. Выполните проверку заново.');
- lock(rec.id);
- check(await call('wall.delete',{owner_id:-CLIENT,post_id:p.id})===1,'Удаление не подтверждено.');
- await gone(call,CLIENT,p.id);
 }
 const when=r=>new Date(r.date*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
 const link=r=>'https://vk.com/wall-'+CLIENT+'_'+r.id;
@@ -213,35 +208,31 @@ function html(plan,total){
  plan.map(r=>'<article><a rel="noreferrer" target="_blank" href="'+link(r)+'">№ '+r.id+'</a> · '+escape(when(r))+' МСК · '+escape(r.word)+'<p>'+escape(r.text)+'</p></article>').join('')+'</html>';
 }
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={cases,match,resume,labRows,SERIES,candidate,excludes,scan,removeClient,html,CUT,LAB,CLIENT,words,protect,tags};return;
+ module.exports={cases,match,resume,labRows,SERIES,candidate,excludes,scan,html,CUT,LAB,CLIENT,words,protect,tags};return;
 }
 const el=id=>document.getElementById('wp'+id),bridge=window.vkBridge;
-let busy=false,stop=false,token='',last='',records=[],excluded=new Set(),total=0,pending=null,firstDone=false;
-const omitted=new Set(),processed=new Set();
+let busy=false,stop=false,token='',last='',records=[],excluded=new Set(),total=0;
+const omitted=new Set();
 const show=s=>{last=s;el('Status').textContent=s};
-const buttons=['Run','Scan','First','Rest','Yes','No','Save','Skip'];
-const selected=()=>records.filter(r=>!omitted.has(r.id)&&!processed.has(r.id));
+const selected=()=>records.filter(r=>!omitted.has(r.id));
 function refresh(){
- buttons.forEach(k=>el(k).disabled=busy);
+ el('Scan').disabled=el('Skip').disabled=busy;
  el('Stop').disabled=!busy;
  const n=selected().length;
- el('Save').disabled=busy||!n;el('Actions').hidden=!n;
- el('First').disabled=busy||firstDone||!n||!!pending;
- el('Rest').disabled=busy||!firstDone||!n||!!pending;
- el('Confirm').hidden=!pending;
- el('Plan').inert=busy||!!pending;
- el('Count').textContent=records.length?'Выбрано '+n+' из '+records.length+'. Удалено с проверкой '+processed.size+'.':'';
+ el('Save').disabled=busy||!n;
+ el('Plan').inert=busy;
+ el('Count').textContent=records.length?'Выбрано '+n+' из '+records.length+'. Только просмотр.':'';
 }
 function reset(){
- records=[];pending=null;firstDone=false;processed.clear();omitted.clear();el('Plan').replaceChildren();refresh();
+ records=[];omitted.clear();el('Plan').replaceChildren();refresh();
 }
 function render(){
  const frag=document.createDocumentFragment();
  for(const r of records){
-   if(processed.has(r.id))continue;
+
    const box=document.createElement('label'),input=document.createElement('input'),a=document.createElement('a');
    input.type='checkbox';input.checked=!omitted.has(r.id);input.onchange=()=>{
-     if(busy||pending)return;
+     if(busy)return;
      if(input.checked)omitted.delete(r.id);else omitted.add(r.id);refresh();
    };
    a.textContent='№ '+r.id;a.href=link(r);a.target='_blank';a.rel='noreferrer';
@@ -260,7 +251,7 @@ let next=0;
 async function api(method,params){
  if(!token)throw new Halt('Нет сеанса ВК.');
  await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));
- check(['groups.getById','wall.getById','wall.get','wall.delete'].includes(method),'Запрос запрещён.');
+ check((method==='groups.getById'&&params.group_ids===String(CLIENT))||(method==='wall.get'&&params.owner_id===-CLIENT&&params.filter==='owner'),'Запрос запрещён.');
  guard();next=Date.now()+550;
  try{
    const r=await bridge.send('VKWebAppCallAPIMethod',{method,params:{...params,v:'5.199',access_token:token}});
@@ -279,17 +270,10 @@ async function run(e,job){
    await job();
  }catch(err){
    show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+'\nПроверьте стену. Автоматического повтора нет.');
-   pending=null;
+
  }finally{token='';busy=false;refresh()}
 }
-function lock(id){
- const key='vk:dec:wall:'+CLIENT+':'+id;
- check(!localStorage.getItem(key),'Уже была попытка № '+id+'. Проверьте вручную.');
- localStorage.setItem(key,String(Date.now()));
- check(localStorage.getItem(key),'Не удалось сохранить журнал.');
-}
 el('Stop').onclick=()=>{stop=true;el('Stop').disabled=true;show(last+'\nОстанавливаем…')};
-el('Run').onclick=e=>{if(busy||!e.isTrusted)return;reset();run(e,()=>resume(api,show,localStorage));};
 el('Skip').oninput=()=>{if(!busy)reset()};
 el('Scan').onclick=e=>{
  if(!e.isTrusted||busy)return;
@@ -298,7 +282,7 @@ el('Scan').onclick=e=>{
    excluded=excludes(window.LIST,el('Skip').value);
    const result=await scan(api,excluded,show);guard();
    records=result.plan;total=result.total;render();
-   show('Проверено '+total+'. Совпадений после исключений '+records.length+'. Ничего не удалено.');
+   show('Проверено публикаций сообщества '+total+'. Совпадений после исключений '+records.length+'. Ничего не удалено.');
  });
 };
 el('Save').onclick=()=>{
@@ -307,31 +291,8 @@ el('Save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([html(selected(),total)],{type:'text/html;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
-function ask(all){
- if(busy||pending||all!==firstDone)return;
- const rows=selected();if(!rows.length)return;
- pending=all?rows:rows.slice(0,1);
- el('Question').textContent=all?'Проверьте, что первая запись удалена правильно и архив сохранён. Удалить все оставшиеся выбранные посты группы № '+CLIENT+' с обсуждениями? Количество: '+rows.length+'.':'Удалить пост № '+rows[0].id+' группы № '+CLIENT+' вместе с обсуждением? '+when(rows[0])+' МСК. '+rows[0].text.slice(0,180);
- refresh();
-}
-el('First').onclick=()=>ask(false);el('Rest').onclick=()=>ask(true);
-el('No').onclick=()=>{pending=null;refresh()};
-el('Yes').onclick=e=>{
- if(!e.isTrusted||busy||!pending)return;
- const queue=pending,first=!firstDone;pending=null;
- run(e,async()=>{
-   await group(api,CLIENT);
-   for(const r of queue){
-     guard();check(!omitted.has(r.id)&&!processed.has(r.id)&&records.includes(r),'План изменён.');
-     show('Обработка № '+r.id+'. Проверено удаление '+processed.size+'.');
-     await removeClient(api,r,excluded,lock);processed.add(r.id);
-   }
-   if(first)firstDone=true;
-   show(first?'ВК подтвердил удаление № '+queue[0].id+'. Сверьте стену до продолжения.':'Готово. Удалено с проверкой '+processed.size+'.');
- }).finally(render);
-};
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
  show('Откройте Test wall check № '+APP+' внутри ВК.');return;
 }
-refresh();show('Готово. Автотест работает только в закрытой тестовой группе.');
+refresh();show('Режим просмотра. Изменения на стене отключены.');
 })();
