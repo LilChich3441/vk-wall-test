@@ -50,9 +50,6 @@ function stamp(p){
  return JSON.stringify([p.owner_id,p.id,p.date,p.from_id,p.text,p.edited,p.is_pinned,p.comments?.count,p.post_type,
    (p.attachments||[]).map(a=>[a.type,a[a.type]?.owner_id,a[a.type]?.id,a[a.type]?.url])]);
 }
-function evidence(id,text,created){
- return {id,text,created};
-}
 function labRows(tag){
  return [...words, 'цена • '+protect.join(', '),'запись • '+tags.join(' ')].map((s,i)=>'Тест очистки '+tag+' / '+(i+1)+'\n'+s);
 }
@@ -74,48 +71,84 @@ async function gone(call,g,id){
  check(Array.isArray(a)&&(a.length===0||a.length===1&&a[0].owner_id===-g&&a[0].id===id&&a[0].is_deleted===1),
  'ВК не подтвердил исчезновение № '+id+'. Не повторяйте удаление, проверьте стену.');
 }
-async function lab(call,notify,tag){
- const n=cases(),texts=labRows(tag),created=[],removed=[];
- check(/^[A-F0-9]{12}$/.test(tag),'Некорректная метка.');
- function report(s){notify('Правила: '+n+' проверок пройдено. Серия '+tag+'.\n'+s+
-   '\nСозданы: '+(created.map(x=>x.id).join(', ')||'—')+'. Подтверждено удаление: '+(removed.join(', ')||'—')+'.')}
+
+// Recovery for the eight posts explicitly acknowledged by VK. No writes except
+// wall.delete for the first six validated IDs. Never discover targets by search.
+const SERIES='8EDB4D61F94E';
+function canon(s){
+ check(typeof s==='string','ВК не вернул текст.');
+ return s.normalize('NFC').replace(/<br\s*\/?>/gi,' ')
+  .replace(/&(?:nbsp|bull|sol|colon|num|comma|#(?:[0-9]{1,7}|x[a-f0-9]{1,6}));/gi,m=>{
+    const key=m.slice(1,-1).toLowerCase();
+    if(key[0]!=='#')return {nbsp:' ',bull:'•',sol:'/',colon:':',num:'#',comma:','}[key];
+    const n=key[1]==='x'?parseInt(key.slice(2),16):Number(key.slice(1));
+    return n>0&&n<=0x10ffff?String.fromCodePoint(n):m;
+  }).replace(/[\u200b\ufeff]/g,'').replace(/\s+/gu,' ').trim();
+}
+function verifyLab(raw,rec){
+ const p=identity(raw,LAB),id=p.id;
+ check(id===rec.id,'ВК вернул другой номер.');
+ const fields=[];
+ if(p.from_id!==-LAB)fields.push('автор '+(p.from_id==null?'не указан':Number(p.from_id)>0?'личный профиль':'другое сообщество'));
+ if(typeof p.text!=='string')fields.push('текст отсутствует');
+ else {
+   const a=canon(p.text),b=canon(rec.text);
+   if(a!==b){
+     let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;
+     const point=s=>s[i]?'U+'+s.codePointAt(i).toString(16).toUpperCase():'конец';
+     fields.push('текст с позиции '+(i+1)+' · ожидалось '+point(b)+', получено '+point(a)+' · длина '+a.length+' вместо '+b.length);
+   }
+ }
+ if(p.date<Date.parse('2026-12-24T00:00:00+03:00')/1000||p.date>Date.now()/1000+180)fields.push('дата');
+ if(p.post_type!=='post')fields.push('тип записи');
+ if(p.is_pinned)fields.push('закреп');
+ if(p.copy_history)fields.push('репост');
+ if(p.edited)fields.push('редактирование');
+ if(!Array.isArray(p.attachments??[])||p.attachments?.length)fields.push('вложения');
+ if(p.comments?.count||p.likes?.count||p.reposts?.count)fields.push('реакции, комментарии или репосты');
+ check(!fields.length,'№ '+id+' — '+fields.join(', ')+'.');
+ const hit=candidate({...p,date:CUT-1,text:canon(p.text)},new Set());
+ check(rec.control?!hit:hit===rec.word,'№ '+id+' — не совпало правило или нет права удаления.');
+ return p;
+}
+async function resume(call,notify,storage){
+ const n=cases(), records=labRows(SERIES).map((text,i)=>({id:32+i,text,control:i>=6,word:words[i]}));
+ const state=id=>'vk:wall-test:'+LAB+':'+SERIES+':'+id;
+ const done=new Set(),pending=[];
+ function status(s){notify('Серия '+SERIES+' · локальных проверок '+n+'.\n'+s+'\nПодтверждено удаление: '+([...done].join(', ')||'—')+'.')}
+ status('Сверяем группу и записи № 32–39 без публикаций…');
  await group(call,LAB);
- const start=Math.floor(Date.now()/1000);
- async function read(rec){
-   const p=await fetchPost(call,LAB,rec.id);
-   check(p.from_id===-LAB&&p.text===rec.text&&p.date>=start-180&&p.date<=Date.now()/1000+180&&
-     p.post_type==='post'&&!p.is_pinned&&!p.copy_history&&!p.edited&&!(p.attachments||[]).length&&
-     !p.comments?.count&&!p.likes?.count&&!p.reposts?.count,'Изменены данные № '+p.id+'. Удаление остановлено.');
-   return p;
+ const response=items(await call('wall.getById',{posts:records.map(r=>'-'+LAB+'_'+r.id).join(',')}));
+ check(Array.isArray(response)&&response.every(p=>p?.owner_id===-LAB&&records.some(r=>r.id===p.id))&&new Set(response.map(p=>p.id)).size===response.length,'ВК вернул неверный набор записей.');
+ const failures=[];
+ for(const rec of records){
+   const p=response.find(x=>x.id===rec.id);
+   const prior=storage.getItem(state(rec.id));
+   if(!rec.control&&prior==='ok'&&(!p||p.is_deleted===1)){done.add(rec.id);continue}
+   if(!p||p.is_deleted){failures.push('№ '+rec.id+' — запись недоступна.');continue}
+   if(prior){failures.push('№ '+rec.id+' — ранее отправлен запрос. Повтор заблокирован.');continue}
+   try{verifyLab(p,rec);rec.snapshot=stamp(p);if(!rec.control)pending.push(rec)}
+   catch(e){if(!(e instanceof Halt))throw e;failures.push(e.message)}
  }
- for(const [i,text] of texts.entries()){
-   report('Создаём тестовую запись '+(i+1)+' из 8…');
-   const r=await call('wall.post',{owner_id:-LAB,from_group:1,message:text,guid:tag+String(i),close_comments:1});
-   const id=r?.post_id;
-   check(positive(id)&&id!==30&&!created.some(x=>x.id===id),'Нет нового номера от ВК. Проверьте стену по метке серии.');
-   created.push(evidence(id,text,start));report('Публикация № '+id+' подтверждена.');
+ check(failures.length===0,failures.join('\n'));
+ if(pending.length)await group(call,LAB);
+ for(const rec of pending){
+   const id=rec.id;
+   status('Сверяем № '+id+' перед удалением…');
+   const p=verifyLab(await fetchPost(call,LAB,id),rec);
+   check(id>=32&&id<=37&&stamp(p)===rec.snapshot,'№ '+id+' изменился после сверки.');
+   const k=state(id);
+   check(!storage.getItem(k),'Повторная попытка заблокирована.');
+   storage.setItem(k,'sent');check(storage.getItem(k)==='sent','Не удалось записать журнал.');
+   status('Запрос на удаление № '+id+'…');
+   check(await call('wall.delete',{owner_id:-LAB,post_id:id})===1,'Нет подтверждения удаления № '+id+'.');
+   await gone(call,LAB,id);
+   storage.setItem(k,'ok');done.add(id);
  }
- const readSet=async list=>{
-   const a=items(await call('wall.getById',{posts:list.map(x=>'-'+LAB+'_'+x.id).join(',')}));
-   check(Array.isArray(a)&&a.length===list.length,'ВК вернул неполный набор тестовых постов.');
-   return list.map(x=>{const p=identity(a.find(p=>p.id===x.id),LAB);
-     check(p.text===x.text&&p.from_id===-LAB,'Не совпадает текст или автор тестового поста.');return p;});
- };
- const rows=await readSet(created);
- const expect=p=>candidate({...p,date:CUT-1},new Set());
- check(rows.every((p,i)=>i<6?expect(p)===words[i]:!expect(p)),'Живые примеры не совпали с правилами.');
- await group(call,LAB);
- for(const [i,rec] of created.slice(0,6).entries()){
-   const p=await read(rec);
-   check(p.id!==30&&p.text===texts[i]&&expect(p)===words[i]&&stamp(p)===stamp(rows[i]),'Изменился тестовый пост.');
-   report('Проверяем удаление № '+p.id+'…');
-   check(await call('wall.delete',{owner_id:-LAB,post_id:rec.id})===1,'Нет подтверждения удаления № '+p.id);
-   await gone(call,LAB,rec.id);
-   removed.push(rec.id);report('Удалено '+removed.length+' из 6.');
- }
- await readSet(created.slice(6));
- report('Тест пройден. 6 записей удалены, обе защищённые записи остались. Для новых примеров дата моделировалась.');
- return {created,removed};
+ for(const rec of records.slice(6))verifyLab(await fetchPost(call,LAB,rec.id),rec);
+ check(done.size===6,'Проверка неполная.');
+ status('Тест пройден. № 32–37 удалены. № 38 и 39 с исключениями сохранены. Дата отбора моделировалась.');
+ return [...done];
 }
 
 function excludes(list,extra){
@@ -158,7 +191,7 @@ function html(plan,total){
  plan.map(r=>'<article><a rel="noreferrer" target="_blank" href="'+link(r)+'">№ '+r.id+'</a> · '+escape(when(r))+' МСК · '+escape(r.word)+'<p>'+escape(r.text)+'</p></article>').join('')+'</html>';
 }
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={cases,match,lab,candidate,excludes,scan,removeClient,html,CUT,LAB,CLIENT,words,protect,tags};return;
+ module.exports={cases,match,resume,labRows,SERIES,candidate,excludes,scan,removeClient,html,CUT,LAB,CLIENT,words,protect,tags};return;
 }
 const el=id=>document.getElementById('wp'+id),bridge=window.vkBridge;
 let busy=false,stop=false,token='',last='',records=[],excluded=new Set(),total=0,pending=null,firstDone=false;
@@ -205,7 +238,8 @@ let next=0;
 async function api(method,params){
  if(!token)throw new Halt('Нет сеанса ВК.');
  await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));
- guard();next=Date.now()+(method==='wall.post'?1700:550);
+ check(['groups.getById','wall.getById','wall.get','wall.delete'].includes(method),'Запрос запрещён.');
+ guard();next=Date.now()+550;
  try{
    const r=await bridge.send('VKWebAppCallAPIMethod',{method,params:{...params,v:'5.199',access_token:token}});
    if(r?.error||r?.response==null)throw r;
@@ -233,13 +267,7 @@ function lock(id){
  check(localStorage.getItem(key),'Не удалось сохранить журнал.');
 }
 el('Stop').onclick=()=>{stop=true;el('Stop').disabled=true;show(last+'\nОстанавливаем…')};
-el('Run').onclick=e=>{if(!busy&&e.isTrusted){
- reset();
- run(e,async()=>{
-   const tag=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
-   await lab(api,show,tag);
- });
-}};
+el('Run').onclick=e=>{if(busy||!e.isTrusted)return;reset();run(e,()=>resume(api,show,localStorage));};
 el('Skip').oninput=()=>{if(!busy)reset()};
 el('Scan').onclick=e=>{
  if(!e.isTrusted||busy)return;
