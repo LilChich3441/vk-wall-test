@@ -214,14 +214,40 @@ async function approved(rec){
  const raw=await window.crypto.subtle.digest('SHA-256',bytes);
  return hashes.includes(Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,'0')).join(''));
 }
-async function deleteReviewed(call,rec,except,storage){
- check(await approved(rec),'№ '+rec.id+' отсутствует в согласованной выгрузке.');
- const p=await fetchPost(call,CLIENT,rec.id);
- // The stored snapshot comes exclusively from the owner-filtered community feed.
+const journalKey=id=>'vk:dec:wall:'+CLIENT+':'+id;
+function verifyCurrent(p,rec,except){
+ identity(p,CLIENT);
+ check(p.id===rec.id,'ВК вернул другой номер.');
  const verified=p.from_id==null?{...p,from_id:-CLIENT}:p;
  check(rec.word&&candidate(verified,except)===rec.word&&stamp(verified)===rec.snapshot,
   '№ '+rec.id+' — запись изменилась или нет прав. Проверьте список заново.');
- await erase(call,CLIENT,p.id,storage,'vk:dec:wall:'+CLIENT+':'+p.id);
+}
+async function inspectSelection(call,queue,except,notify){
+ check(queue.length>0&&queue.length<=109,'Проверьте выбранные записи.');
+ await group(call,CLIENT);
+ try{
+   const key='vk:dec:check:'+CLIENT;
+   localStorage.setItem(key,'1');
+   check(localStorage.getItem(key)==='1','Журнал недоступен.');
+ }catch{throw new Halt('Браузер блокирует журнал операций. Откройте приложение в обычном окне.')}
+ for(let i=0;i<queue.length;i+=20){
+   const part=queue.slice(i,i+20);
+   const posts=part.map(r=>'-'+CLIENT+'_'+r.id).join(',');
+   const arr=items(await call('wall.getById',{posts}));
+   check(Array.isArray(arr)&&arr.length===part.length&&new Set(arr.map(p=>p?.id)).size===part.length,'Получен неполный список. Обновите проверку стены.');
+   for(const rec of part){
+     check(!localStorage.getItem(journalKey(rec.id)),'№ '+rec.id+' — ранее отправлен запрос. Сверьте стену и снимите отметку у этой записи.');
+     check(await approved(rec),'№ '+rec.id+' вне согласованного списка.');
+     verifyCurrent(arr.find(p=>p.id===rec.id),rec,except);
+   }
+   notify('Проверено '+(i+part.length)+' из '+queue.length+'. На стене ничего не изменено.');
+ }
+}
+async function deleteReviewed(call,rec,except,storage){
+ check(await approved(rec),'№ '+rec.id+' отсутствует в согласованной выгрузке.');
+ const p=await fetchPost(call,CLIENT,rec.id);
+ verifyCurrent(p,rec,except);
+ await erase(call,CLIENT,p.id,storage,journalKey(p.id));
 }
 const when=r=>new Date(r.date*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
 const link=r=>'https://vk.com/wall-'+CLIENT+'_'+r.id;
@@ -236,26 +262,30 @@ if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
 const el=id=>document.getElementById('wp'+id),bridge=window.vkBridge;
 let busy=false,stop=false,token='',last='',records=[],excluded=new Set(),total=0;
 const omitted=new Set(),done=new Set();
+let checked=false;
 let pending=null,active=0,permitted=new Set(),failed=false;
 const show=s=>{last=s;el('Status').textContent=s};
 const selected=()=>records.filter(r=>!omitted.has(r.id)&&!done.has(r.id));
 function refresh(){
  const hold=busy||!!pending;
- el('Scan').disabled=el('Skip').disabled=el('Run').disabled=hold;
+ el('Scan').disabled=el('Skip').disabled=hold;
  el('Stop').disabled=!busy;
- const n=selected().length;
- el('Save').disabled=busy||!n;
+ const n=selected().filter(r=>r.allowed).length;
+ el('Save').disabled=hold||!(records.some(x=>x.allowed)?n:selected().length);
+ el('Save').textContent=records.some(x=>x.allowed)?'Сохранить выбранные записи HTML':'Сохранить список HTML';
  el('Plan').inert=hold;
  const ready=selected().filter(r=>r.allowed).length;
- el('First').disabled=hold||failed||!!done.size||!ready;
- el('Rest').disabled=hold||failed||!done.size||!ready;
+ el('Check').disabled=hold||!ready||failed;
+ el('First').disabled=hold||!checked||failed||!!done.size||!ready;
+ el('Rest').disabled=hold||!checked||failed||!done.size||!ready;
  el('Confirm').hidden=!pending;
+ el('Review').hidden=!pending||!!done.size;
  el('Yes').disabled=busy||!pending;
  el('Actions').hidden=!records.length;
- el('Count').textContent=records.length?'Выбрано '+n+' из '+records.length+'. Доступно для подтверждения '+ready+'. Подтверждено удаление '+done.size+'.':'';
+ el('Count').textContent=records.length?'Выбрано '+n+' из '+records.length+'. Только просмотр '+records.filter(r=>!r.allowed).length+'. Удалено с проверкой '+done.size+'.':'';
 }
 function reset(){
- records=[];pending=null;done.clear();failed=false;omitted.clear();el('Plan').replaceChildren();refresh();
+ records=[];checked=false;pending=null;done.clear();failed=false;omitted.clear();el('Plan').replaceChildren();refresh();
 }
 function render(){
  const frag=document.createDocumentFragment();
@@ -263,8 +293,9 @@ function render(){
    if(done.has(r.id))continue;
 
    const box=document.createElement('label'),input=document.createElement('input'),a=document.createElement('a');
-   input.type='checkbox';input.checked=!omitted.has(r.id);input.onchange=()=>{
-     if(busy||pending)return;
+   input.type='checkbox';input.checked=r.allowed&&!omitted.has(r.id);input.disabled=!r.allowed;input.onchange=()=>{
+     if(busy||pending||!r.allowed)return;
+     checked=false;show('Выбор изменён. Проверьте права и список ещё раз.');
      if(input.checked)omitted.delete(r.id);else omitted.add(r.id);refresh();
    };
    a.textContent='№ '+r.id;a.href=link(r);a.target='_blank';a.rel='noreferrer';
@@ -283,11 +314,11 @@ let next=0;
 async function api(method,params){
  if(!token)throw new Halt('Нет сеанса ВК.');
  await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));
- const g=active||CLIENT;
+ const g=CLIENT;
  const read=method==='wall.get'&&params.owner_id===-g&&params.filter==='owner';
  const groupRead=active&&method==='groups.getById'&&params.group_ids===String(g);
  const postRead=active&&method==='wall.getById'&&params.posts.split(',').every(x=>x.startsWith('-'+g+'_'));
- const write=active&&method==='wall.delete'&&params.owner_id===-g&&permitted.has(params.post_id);
+ const write=active===CLIENT&&method==='wall.delete'&&params.owner_id===-g&&permitted.has(params.post_id);
  check(read||groupRead||postRead||write,'Запрос запрещён.');
  if(write)permitted.delete(params.post_id);
  guard();next=Date.now()+550;
@@ -297,7 +328,7 @@ async function api(method,params){
    return r.response;
  }catch(e){throw new Halt('ВК не подтвердил '+method+'.'+code(e))}
 }
-async function run(e,job,target=0,ids=[]){
+async function run(e,job,target=0,ids=[],dry=false){
  if(!e.isTrusted||busy)return;
  busy=true;active=target;permitted=new Set(ids);stop=false;refresh();
  try{
@@ -307,25 +338,32 @@ async function run(e,job,target=0,ids=[]){
    token=auth.access_token;guard();
    await job();
  }catch(err){
-   if(active===CLIENT)failed=true;
-   show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+(active?'\nПроверьте стену. Автоматического повтора нет.':'\nНа стене ничего не изменено.'));
+   if(active===CLIENT&&!dry)failed=true;
+   show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+(active&&!dry?'\nПроверьте стену. Автоматического повтора нет.':'\nНа стене ничего не изменено.'));
 
  }finally{token='';active=0;permitted.clear();busy=false;refresh()}
 }
-el('Run').onclick=e=>{
- if(!e.isTrusted||busy||pending)return;
- reset();
- run(e,()=>resume(api,show,localStorage),LAB,[40,41,42,43,44,45]);
+el('Check').onclick=e=>{
+ if(!e.isTrusted||busy||pending||failed)return;
+ const queue=selected().filter(r=>r.allowed);
+ if(!queue.length)return;
+ checked=false;
+ run(e,async()=>{
+   await inspectSelection(api,queue,excluded,show);
+   guard();checked=true;
+   show('ВК подтвердил роль редактора или администратора. Проверено '+queue.length+' записей. Удаление не запускалось.');
+ },CLIENT,[],true);
 };
 function ask(e,rest){
- if(!e.isTrusted||busy||pending||failed||rest!==!!done.size)return;
+ if(!e.isTrusted||busy||pending||!checked||failed||rest!==!!done.size)return;
  const eligible=selected().filter(r=>r.allowed);
  if(!eligible.length)return;
  pending=rest?eligible:eligible.slice(0,1);
  const first=pending[0];
+ el('Review').href=link(first);el('Review').textContent='Открыть запись № '+first.id+' для сверки';
  el('Question').textContent='МногоПутешественники · № '+CLIENT+'. '+
   (rest?'Удалить оставшиеся выбранные записи после проверки первой? Всего '+pending.length+'. Номера '+pending.map(r=>r.id).join(', '):
-  'Удалить только № '+first.id+' от '+when(first)+' МСК? '+first.text.slice(0,240))+
+  'Удалить только № '+first.id+' от '+when(first)+' МСК? '+first.text.slice(0,320))+
   ' Вместе с постами исчезнут обсуждения. Восстановление не гарантировано.';
  refresh();
 }
@@ -333,7 +371,7 @@ el('First').onclick=e=>ask(e,false);
 el('Rest').onclick=e=>ask(e,true);
 el('No').onclick=()=>{pending=null;refresh()};
 el('Yes').onclick=e=>{
- if(!e.isTrusted||busy||!pending||failed)return;
+ if(!e.isTrusted||busy||!checked||!pending||failed)return;
  const queue=pending,first=!done.size;pending=null;
  run(e,async()=>{
    await group(api,CLIENT);
@@ -354,15 +392,16 @@ el('Scan').onclick=e=>{
  run(e,async()=>{
    excluded=excludes(window.LIST,el('Skip').value);
    const result=await scan(api,excluded,show);guard();
+   check(window.reviewedVK?.length===109&&window.crypto?.subtle,'Проверка согласованного списка недоступна. Обновите приложение.');
    await Promise.all(result.plan.map(async r=>{r.allowed=!r.blocked&&await approved(r)}));guard();
    records=result.plan;total=result.total;render();
-   show('Проверено публикаций сообщества '+total+'. Совпадений после исключений '+records.length+'. Ничего не удалено.');
+   show('Проверено публикаций сообщества '+total+'. Совпадений после исключений '+records.length+'. Ничего не удалено.'+(records.length&&!records.some(r=>r.allowed)?' Совпадения доступны только для просмотра. Проверьте аккаунт и исходный список.':''));
  });
 };
 el('Save').onclick=()=>{
- if(!records.length||busy)return;
+ if(!records.length||busy||pending)return;
  const a=document.createElement('a');a.download='VK-plan-'+new Date().toISOString().slice(0,10)+'.html';
- a.href=URL.createObjectURL(new Blob([html(selected(),total)],{type:'text/html;charset=utf-8'}));
+ a.href=URL.createObjectURL(new Blob([html(selected().filter(r=>r.allowed||!records.some(x=>x.allowed)),total)],{type:'text/html;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){

@@ -30,16 +30,14 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 #wallPilot h2{font-size:18px;margin:6px 0}#wallPilot p{margin:8px 0 12px}
 #wallPilot small{color:var(--muted);font-weight:600}#wallPilot button{margin:4px 4px 4px 0}
 #wallPilot .red{background:#b6293d}#wallPilot details{margin:12px 0}
-#wpStatus{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
+#wpReview{color:var(--accent)}#wpConfirm{padding:10px;border:1px solid var(--bad,#b6293d);border-radius:8px}#wpStatus{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Проверка по словам · версия 1.5</small>
+<small>Проверка по словам · версия 1.6</small>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
 <div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
-<details id="wpLab"><summary>Тест в закрытой группе № 243347949</summary>
-<p>Серия 0A904E950019. Будут удалены только тестовые записи № 40–45. № 46 и 47 останутся. Новых публикаций не будет.</p>
-<button type="button" id="wpRun" disabled>Запустить тест и удалить № 40–45</button></details>
+
 <details id="wpClient" open>
 <summary><b>МногоПутешественники · проверка стены № 166540421</b></summary>
 <p>Только посты до 1 октября 2026 года, 00:00 МСК. Целые слова «анонс», «цена», «стоимость», «запись», «ссылка», «записаться». Исключения имеют приоритет. Отдельные фотографии не удаляются.</p>
@@ -48,10 +46,11 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 <button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
 <p class="muted">Проверяем доступные вашему аккаунту публикации сообщества. Права редактора для запуска не требуются. Для удаления потребуются права редактора или администратора.</p>
 <div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div><div id="wpActions" hidden>
-<p>Удаление доступно только для неизменённых постов из списка 25 декабря. Проверьте архив. Сначала удалите одну запись и проверьте результат на стене.</p>
-<button type="button" class="red" id="wpFirst" disabled>Выбрать первую запись для удаления</button>
+<p>Удаление доступно только для неизменённых постов из списка 25 декабря. Убедитесь, что у вас есть резервная копия. Сверьте первую запись перед подтверждением. После её удаления отдельно проверьте результат на стене.</p>
+<button type="button" id="wpCheck" disabled>Проверить права и список без удаления</button><br>
+<button type="button" class="red" id="wpFirst" disabled>Посмотреть первую запись</button>
 <button type="button" class="red" id="wpRest" disabled>Перейти к удалению остальных</button>
-<div id="wpConfirm" hidden><p id="wpQuestion" style="overflow-wrap:anywhere"></p>
+<div id="wpConfirm" hidden><a id="wpReview" target="_blank" rel="noreferrer"></a><p id="wpQuestion" style="overflow-wrap:anywhere"></p>
 <button type="button" class="red" id="wpYes" disabled>Подтверждаю удаление</button>
 <button type="button" class="sec" id="wpNo">Отмена</button></div></div>
 </details>
@@ -61,4 +60,4 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=15"></script></body></html>
+<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=16"></script></body></html>
