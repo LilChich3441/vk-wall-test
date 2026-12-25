@@ -13,7 +13,7 @@ button{font:inherit;padding:7px 14px;border-radius:8px;border:0;background:var(-
 pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);padding:10px;border-radius:8px;font-size:13px;max-height:50vh;overflow:auto}
 .muted{color:var(--muted);font-size:13px}
 </style></head><body>
-<h1>Проверка стены · только просмотр</h1>
+<h1>Проверка стены</h1>
 <section class="card" id="wallPilot">
 <style>
 #wallPilot{padding:16px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--card,rgba(127,127,127,.05))}
@@ -24,17 +24,26 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Проверка по словам · версия 1.4</small>
+<small>Проверка по словам · версия 1.5</small>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
 <div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
+<details id="wpLab"><summary>Тест в закрытой группе № 243347949</summary>
+<p>Серия 0A904E950019. Будут удалены только тестовые записи № 40–45. № 46 и 47 останутся. Новых публикаций не будет.</p>
+<button type="button" id="wpRun" disabled>Запустить тест и удалить № 40–45</button></details>
 <details id="wpClient" open>
 <summary><b>МногоПутешественники · проверка стены № 166540421</b></summary>
 <p>Только посты до 1 октября 2026 года, 00:00 МСК. Целые слова «анонс», «цена», «стоимость», «запись», «ссылка», «записаться». Исключения имеют приоритет. Отдельные фотографии не удаляются.</p>
 <label>Дополнительные номера для сохранения, через запятую
 <input class="wpInput" id="wpSkip" inputmode="numeric" autocomplete="off"></label>
 <button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
-<p class="muted">Проверяем доступные вашему аккаунту публикации сообщества. Права редактора для запуска не требуются. Доступны только просмотр и сохранение списка.</p>
-<div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div>
+<p class="muted">Проверяем доступные вашему аккаунту публикации сообщества. Права редактора для запуска не требуются. Для удаления потребуются права редактора или администратора.</p>
+<div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div><div id="wpActions" hidden>
+<p>Удаление доступно только для неизменённых постов из списка 25 декабря. Проверьте архив. Сначала удалите одну запись и проверьте результат на стене.</p>
+<button type="button" class="red" id="wpFirst" disabled>Выбрать первую запись для удаления</button>
+<button type="button" class="red" id="wpRest" disabled>Перейти к удалению остальных</button>
+<div id="wpConfirm" hidden><p id="wpQuestion" style="overflow-wrap:anywhere"></p>
+<button type="button" class="red" id="wpYes" disabled>Подтверждаю удаление</button>
+<button type="button" class="sec" id="wpNo">Отмена</button></div></div>
 </details>
 <details><summary>Что защищено</summary>
 <p>Посетили, благодарим, побывали, поделиться, в фотоальбоме, фотоальбом:, Фото:, Многопутешественников, Многопутешественники, Больше фото:, познакомились. Сохраняются хештеги с окончанием МП, #ЦифровойКодЛета и #ПалитраМногопутешественника, благотворительные и бесплатные записи, прежние защищённые номера и дополнительные исключения. Закрепы, репосты, сомнительные вложения и специальные записи пропускаются.</p></details>
@@ -42,4 +51,4 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="wall-pilot.js?v=14"></script></body></html>
+<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=15"></script></body></html>

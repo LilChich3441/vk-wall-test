@@ -78,7 +78,7 @@ async function gone(call,g,id){
 
 // Recovery for the eight posts explicitly acknowledged by VK. No writes except
 // wall.delete for the first six validated IDs. Never discover targets by search.
-const SERIES='8EDB4D61F94E';
+const SERIES='0A904E950019';
 function canon(s){
  check(typeof s==='string','ВК не вернул текст.');
  return s.normalize('NFC').replace(/<br\s*\/?>/gi,' ')
@@ -137,11 +137,11 @@ function verifyLab(raw,rec,owners){
  return p;
 }
 async function resume(call,notify,storage){
- const n=cases(), records=labRows(SERIES).map((text,i)=>({id:32+i,text,control:i>=6,word:words[i]}));
+ const n=cases(), records=labRows(SERIES).map((text,i)=>({id:40+i,text,control:i>=6,word:words[i]}));
  const state=id=>'vk:wall-test:'+LAB+':'+SERIES+':'+id;
  const done=new Set(),pending=[];
  function status(s){notify('Серия '+SERIES+' · локальных проверок '+n+'.\n'+s+'\nПодтверждено удаление: '+([...done].join(', ')||'—')+'.')}
- status('Сверяем группу и записи № 32–39 без публикаций…');
+ status('Сверяем группу и записи № 40–47 без публикаций…');
  await group(call,LAB);
  const response=items(await call('wall.getById',{posts:records.map(r=>'-'+LAB+'_'+r.id).join(',')}));
  check(Array.isArray(response)&&response.every(p=>p?.owner_id===-LAB&&records.some(r=>r.id===p.id))&&new Set(response.map(p=>p.id)).size===response.length,'ВК вернул неверный набор записей.');
@@ -162,18 +162,13 @@ async function resume(call,notify,storage){
    const id=rec.id;
    status('Сверяем № '+id+' перед удалением…');
    const p=await recheckLab(call,rec);
-   check(id>=32&&id<=37&&stamp(p)===rec.snapshot,'№ '+id+' изменился после сверки.');
-   const k=state(id);
-   check(!storage.getItem(k),'Повторная попытка заблокирована.');
-   storage.setItem(k,'sent');check(storage.getItem(k)==='sent','Не удалось записать журнал.');
+   check(id>=40&&id<=45&&stamp(p)===rec.snapshot,'№ '+id+' изменился после сверки.');
    status('Запрос на удаление № '+id+'…');
-   check(await call('wall.delete',{owner_id:-LAB,post_id:id})===1,'Нет подтверждения удаления № '+id+'.');
-   await gone(call,LAB,id);
-   storage.setItem(k,'ok');done.add(id);
+   await erase(call,LAB,id,storage,state(id));done.add(id);
  }
  for(const rec of records.slice(6))await recheckLab(call,rec);
  check(done.size===6,'Проверка неполная.');
- status('Тест пройден. № 32–37 удалены. № 38 и 39 с исключениями сохранены. Дата отбора моделировалась.');
+ status('Тест пройден. № 40–45 удалены. № 46 и 47 с исключениями сохранены. Дата отбора моделировалась.');
  return [...done];
 }
 
@@ -197,12 +192,36 @@ async function scan(call,except,notify){
      // This page was requested with filter=owner. Never infer authorship from owner_id alone.
      const verified=p.from_id==null?{...p,from_id:-CLIENT}:p;
      const word=previewMatch(verified,except);
-     if(word)plan.push({id:p.id,text:p.text,date:p.date,word});
+     if(word)plan.push({id:p.id,text:p.text,date:p.date,word,snapshot:stamp(verified),blocked:p.can_delete===false||p.can_delete===0});
    }
    offset+=r.items.length;notify('Прочитано '+offset+' из '+total+'. Подходят '+plan.length+'. Изменений нет.');
  }while(offset<total);
  check(offset===total,'Размер стены изменился.');
  return {total,plan};
+}
+async function erase(call,g,id,storage,key){
+ check(!storage.getItem(key),'№ '+id+' — ранее отправлен запрос. Проверьте стену, повтор заблокирован.');
+ storage.setItem(key,'sent');
+ check(storage.getItem(key)==='sent','Не удалось записать журнал.');
+ check(await call('wall.delete',{owner_id:-g,post_id:id})===1,'Нет подтверждения удаления № '+id+'.');
+ await gone(call,g,id);
+ storage.setItem(key,'ok');
+}
+async function approved(rec){
+ const hashes=window.reviewedVK;
+ if(!Array.isArray(hashes)||hashes.length!==109||!window.crypto?.subtle)return false;
+ const bytes=new TextEncoder().encode(JSON.stringify([-CLIENT,rec.id,rec.date,rec.text]));
+ const raw=await window.crypto.subtle.digest('SHA-256',bytes);
+ return hashes.includes(Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,'0')).join(''));
+}
+async function deleteReviewed(call,rec,except,storage){
+ check(await approved(rec),'№ '+rec.id+' отсутствует в согласованной выгрузке.');
+ const p=await fetchPost(call,CLIENT,rec.id);
+ // The stored snapshot comes exclusively from the owner-filtered community feed.
+ const verified=p.from_id==null?{...p,from_id:-CLIENT}:p;
+ check(rec.word&&candidate(verified,except)===rec.word&&stamp(verified)===rec.snapshot,
+  '№ '+rec.id+' — запись изменилась или нет прав. Проверьте список заново.');
+ await erase(call,CLIENT,p.id,storage,'vk:dec:wall:'+CLIENT+':'+p.id);
 }
 const when=r=>new Date(r.date*1000).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
 const link=r=>'https://vk.com/wall-'+CLIENT+'_'+r.id;
@@ -216,31 +235,40 @@ if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
 }
 const el=id=>document.getElementById('wp'+id),bridge=window.vkBridge;
 let busy=false,stop=false,token='',last='',records=[],excluded=new Set(),total=0;
-const omitted=new Set();
+const omitted=new Set(),done=new Set();
+let pending=null,active=0,permitted=new Set(),failed=false;
 const show=s=>{last=s;el('Status').textContent=s};
-const selected=()=>records.filter(r=>!omitted.has(r.id));
+const selected=()=>records.filter(r=>!omitted.has(r.id)&&!done.has(r.id));
 function refresh(){
- el('Scan').disabled=el('Skip').disabled=busy;
+ const hold=busy||!!pending;
+ el('Scan').disabled=el('Skip').disabled=el('Run').disabled=hold;
  el('Stop').disabled=!busy;
  const n=selected().length;
  el('Save').disabled=busy||!n;
- el('Plan').inert=busy;
- el('Count').textContent=records.length?'Выбрано '+n+' из '+records.length+'. Только просмотр.':'';
+ el('Plan').inert=hold;
+ const ready=selected().filter(r=>r.allowed).length;
+ el('First').disabled=hold||failed||!!done.size||!ready;
+ el('Rest').disabled=hold||failed||!done.size||!ready;
+ el('Confirm').hidden=!pending;
+ el('Yes').disabled=busy||!pending;
+ el('Actions').hidden=!records.length;
+ el('Count').textContent=records.length?'Выбрано '+n+' из '+records.length+'. Доступно для подтверждения '+ready+'. Подтверждено удаление '+done.size+'.':'';
 }
 function reset(){
- records=[];omitted.clear();el('Plan').replaceChildren();refresh();
+ records=[];pending=null;done.clear();failed=false;omitted.clear();el('Plan').replaceChildren();refresh();
 }
 function render(){
  const frag=document.createDocumentFragment();
  for(const r of records){
+   if(done.has(r.id))continue;
 
    const box=document.createElement('label'),input=document.createElement('input'),a=document.createElement('a');
    input.type='checkbox';input.checked=!omitted.has(r.id);input.onchange=()=>{
-     if(busy)return;
+     if(busy||pending)return;
      if(input.checked)omitted.delete(r.id);else omitted.add(r.id);refresh();
    };
    a.textContent='№ '+r.id;a.href=link(r);a.target='_blank';a.rel='noreferrer';
-   box.append(input,a,' · '+when(r)+' МСК · '+r.word,document.createElement('br'),r.text.slice(0,200));
+   box.append(input,a,r.allowed?'':' · только просмотр',' · '+when(r)+' МСК · '+r.word,document.createElement('br'),r.text.slice(0,200));
    frag.append(box);
  }
  el('Plan').replaceChildren(frag);refresh();
@@ -255,36 +283,78 @@ let next=0;
 async function api(method,params){
  if(!token)throw new Halt('Нет сеанса ВК.');
  await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));
- check((method==='wall.get'&&params.owner_id===-CLIENT&&params.filter==='owner'),'Запрос запрещён.');
+ const g=active||CLIENT;
+ const read=method==='wall.get'&&params.owner_id===-g&&params.filter==='owner';
+ const groupRead=active&&method==='groups.getById'&&params.group_ids===String(g);
+ const postRead=active&&method==='wall.getById'&&params.posts.split(',').every(x=>x.startsWith('-'+g+'_'));
+ const write=active&&method==='wall.delete'&&params.owner_id===-g&&permitted.has(params.post_id);
+ check(read||groupRead||postRead||write,'Запрос запрещён.');
+ if(write)permitted.delete(params.post_id);
  guard();next=Date.now()+550;
  try{
    const r=await bridge.send('VKWebAppCallAPIMethod',{method,params:{...params,v:'5.199',access_token:token}});
    if(r?.error||r?.response==null)throw r;
    return r.response;
- }catch(e){throw new Halt('Не удалось прочитать стену через '+method+'.'+code(e)+' Список не сформирован.')}
+ }catch(e){throw new Halt('ВК не подтвердил '+method+'.'+code(e))}
 }
-async function run(e,job){
+async function run(e,job,target=0,ids=[]){
  if(!e.isTrusted||busy)return;
- busy=true;stop=false;refresh();
+ busy=true;active=target;permitted=new Set(ids);stop=false;refresh();
  try{
    show('Локальные проверки пройдены: '+cases()+'. Ожидаем разрешение ВК…');
-   const auth=await bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall'});
+   const auth=await bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:active?'wall,groups':'wall'});
    check(auth?.access_token,'Доступ ВК не подтверждён.');
    token=auth.access_token;guard();
    await job();
  }catch(err){
-   show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+'\nНа стене ничего не изменено.');
+   if(active===CLIENT)failed=true;
+   show(last+'\n'+(err instanceof Halt?err.message:'Операция прервана.'+code(err))+(active?'\nПроверьте стену. Автоматического повтора нет.':'\nНа стене ничего не изменено.'));
 
- }finally{token='';busy=false;refresh()}
+ }finally{token='';active=0;permitted.clear();busy=false;refresh()}
 }
+el('Run').onclick=e=>{
+ if(!e.isTrusted||busy||pending)return;
+ reset();
+ run(e,()=>resume(api,show,localStorage),LAB,[40,41,42,43,44,45]);
+};
+function ask(e,rest){
+ if(!e.isTrusted||busy||pending||failed||rest!==!!done.size)return;
+ const eligible=selected().filter(r=>r.allowed);
+ if(!eligible.length)return;
+ pending=rest?eligible:eligible.slice(0,1);
+ const first=pending[0];
+ el('Question').textContent='МногоПутешественники · № '+CLIENT+'. '+
+  (rest?'Удалить оставшиеся выбранные записи после проверки первой? Всего '+pending.length+'. Номера '+pending.map(r=>r.id).join(', '):
+  'Удалить только № '+first.id+' от '+when(first)+' МСК? '+first.text.slice(0,240))+
+  ' Вместе с постами исчезнут обсуждения. Восстановление не гарантировано.';
+ refresh();
+}
+el('First').onclick=e=>ask(e,false);
+el('Rest').onclick=e=>ask(e,true);
+el('No').onclick=()=>{pending=null;refresh()};
+el('Yes').onclick=e=>{
+ if(!e.isTrusted||busy||!pending||failed)return;
+ const queue=pending,first=!done.size;pending=null;
+ run(e,async()=>{
+   await group(api,CLIENT);
+   for(const rec of queue){
+     guard();
+     check(records.includes(rec)&&!omitted.has(rec.id)&&!done.has(rec.id)&&rec.allowed,'Список изменился.');
+     show('Сверяем и удаляем № '+rec.id+'. Удалено с проверкой '+done.size+'.');
+     await deleteReviewed(api,rec,excluded,localStorage);done.add(rec.id);
+   }
+   show(first?'ВК подтвердил удаление № '+queue[0].id+'. Сверьте стену до продолжения.':'Подтверждено удаление '+done.size+' записей.');
+ },CLIENT,queue.map(r=>r.id)).finally(render);
+};
 el('Stop').onclick=()=>{stop=true;el('Stop').disabled=true;show(last+'\nОстанавливаем…')};
-el('Skip').oninput=()=>{if(!busy)reset()};
+el('Skip').oninput=()=>{if(!busy){reset();show('Исключения изменены. Проверьте стену заново.')}};
 el('Scan').onclick=e=>{
- if(!e.isTrusted||busy)return;
+ if(!e.isTrusted||busy||pending)return;
  reset();
  run(e,async()=>{
    excluded=excludes(window.LIST,el('Skip').value);
    const result=await scan(api,excluded,show);guard();
+   await Promise.all(result.plan.map(async r=>{r.allowed=!r.blocked&&await approved(r)}));guard();
    records=result.plan;total=result.total;render();
    show('Проверено публикаций сообщества '+total+'. Совпадений после исключений '+records.length+'. Ничего не удалено.');
  });
@@ -298,5 +368,5 @@ el('Save').onclick=()=>{
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
  show('Откройте Test wall check № '+APP+' внутри ВК.');return;
 }
-refresh();show('Только чтение. ВК покажет записи, доступные вашему аккаунту.');
+refresh();show('Проверка стены ничего не изменяет. Удаление требует отдельного подтверждения.');
 })();
