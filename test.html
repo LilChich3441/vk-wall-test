@@ -14,6 +14,40 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 .muted{color:var(--muted);font-size:13px}
 </style></head><body>
 <h1>Проверка: даёт ли ВК мини-приложению право на стену</h1>
+<section class="card" id="wallPilot">
+<style>
+#wallPilot{padding:16px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--card,rgba(127,127,127,.05))}
+#wallPilot h2{font-size:18px;margin:6px 0}#wallPilot p{margin:8px 0 12px}
+#wallPilot small{color:var(--muted);font-weight:600}#wallPilot button{margin:4px 4px 4px 0}
+#wallPilot .red{background:#b6293d}#wallPilot details{margin:12px 0}
+#wpStatus{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
+#wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
+</style>
+<small>Проверка по словам · версия 1.0</small>
+<h2>Тест в закрытой группе № 243347949</h2>
+<p>Программа проверит правила, создаст 8 тестовых записей и попробует удалить 6 из них. Две записи с исключениями останутся для сверки. Все прежние публикации защищены.</p>
+<button type="button" id="wpRun" disabled>Запустить тест</button>
+<button type="button" id="wpStop" class="sec" disabled>Стоп</button>
+<div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
+<details id="wpClient">
+<summary><b>МногоПутешественники · проверка стены № 166540421</b></summary>
+<p>Только посты до 1 октября 2026 года, 00:00 МСК. Целые слова «анонс», «цена», «стоимость», «запись», «ссылка», «записаться». Исключения имеют приоритет. Отдельные фотографии не удаляются.</p>
+<label>Дополнительные номера для сохранения, через запятую
+<input class="wpInput" id="wpSkip" inputmode="numeric" autocomplete="off"></label>
+<button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
+<p class="muted">Проверка ничего не публикует. Сначала сохраните архив и проверьте список. Удаление поста затрагивает его обсуждение. Восстановление не гарантировано.</p>
+<div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div>
+<div id="wpActions" hidden>
+<button id="wpFirst" type="button" disabled>Проверить и удалить одну запись</button>
+<button id="wpRest" type="button" class="red" disabled>Запустить остальные</button>
+</div>
+<div id="wpConfirm" hidden><p id="wpQuestion"></p><button id="wpYes" type="button" class="red">Подтвердить удаление</button><button type="button" class="sec" id="wpNo">Отмена</button></div>
+</details>
+<details><summary>Что защищено</summary>
+<p>Посетили, благодарим, побывали, поделиться, в фотоальбоме, фотоальбом:, Фото:, Многопутешественников, Многопутешественники, Больше фото:, познакомились. Сохраняются хештеги с окончанием МП, прежние защищённые номера и дополнительные исключения. Закрепы, репосты, сомнительные вложения и специальные записи пропускаются.</p></details>
+</section>
+<details id="legacyWall"><summary>Предыдущие инструменты · старые правила</summary>
 <section class="card" style="padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px">
  <b>Проверка прав · Test wall check</b>
  <p class="muted">Только разрешение на фотографии для приложения № 54897590. Проверка не открывает снимки и ничего не удаляет.</p>
@@ -45,6 +79,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 <div class="row"><label>Номер поста <input id="pid" placeholder="только тестовый!"></label>
 <button id="del">3. Удалить этот пост</button></div>
 <pre id="out">Нажмите 1.</pre>
+</details>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script>
 const bridge = window.vkBridge;
@@ -83,4 +118,4 @@ document.getElementById("del").onclick = async () => {
 };
 </script><script src="photo-access.js?v=1"></script>
 <script src="photo-trial.js?v=1"></script>
-</body></html>
+<script src="list.js"></script><script src="wall-pilot.js?v=1"></script></body></html>
