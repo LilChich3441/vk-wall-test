@@ -24,12 +24,12 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Сверка записей · версия 1.7 · только чтение</small>
+<small>Сверка записей · версия 1.8 · только чтение</small>
 <h2>МногоПутешественники · № 166540421</h2>
-<p>Сравним 109 записей из исходного списка с лентой сообщества и проверим каждую по номеру. Отдельно покажем 41 запись, которой не было во второй выгрузке.</p>
+<p>Сравним 109 записей из исходного списка с лентой сообщества и проверим каждую по номеру. Отдельно покажем результат по 41 ранее пропущенной записи. Посты с отметкой об отложенной публикации учтём только при совпадении номера, даты и текста в ленте с исходным списком.</p>
 <button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
-<div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
+<div id="wpStatus" role="status" aria-live="polite">Подключение к вк…</div>
 <button id="wpSave" type="button" disabled>Сохранить отчёт TXT</button>
 <p class="muted">В отчёте только номера и результаты сверки. Если скачивание недоступно, скопируйте отчёт из раздела ниже.</p>
 <details id="wpDetail" hidden><summary>Отчёт по всем 109 записям</summary>
@@ -38,4 +38,4 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=17"></script></body></html>
+<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=18"></script></body></html>

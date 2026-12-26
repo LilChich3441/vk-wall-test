@@ -21,9 +21,9 @@ function candidate(p,except){
  if(p?.can_delete===0||p?.can_delete===false)return '';
  return previewMatch(p,except);
 }
-function previewMatch(p,except){
+function previewMatch(p,except,published=false){
  if(!positive(p?.id)||!positive(p.date)||p.date>=CUT||except.has(p.id)||p.is_pinned||p.is_deleted||p.copy_history||
-    p.post_type!=='post'||p.marked_as_ads||p.postponed_id||
+    p.post_type!=='post'||p.marked_as_ads||(p.postponed_id&&!published)||
     p.from_id!==p.owner_id||!Array.isArray(p.attachments??[]))return '';
  for(const a of p.attachments||[]){
    if(!a?.type||!a[a.type]||a.type==='photo'&&(a.photo.owner_id!==p.owner_id||!positive(a.photo.id)))return '';
@@ -62,42 +62,44 @@ function excludes(list,extra){
  return new Set([...list.keep,...ids.map(Number)]);
 }
 // Match every original record independently of how many survive discovery.
-function reasonFor(p,except){
- if(p.is_deleted)return 'ВК пометил запись удалённой';
+function reasonFor(p,except,published){
+ if(p.is_deleted)return 'вк пометил запись удалённой';
  if(except.has(p.id))return 'В списке исключений';
  if(p.is_pinned)return 'Закреплена';
  if(p.copy_history)return Array.isArray(p.copy_history)&&!p.copy_history.length?'Пустой массив copy_history':'Признак репоста';
  if(p.post_type!=='post')return 'Тип записи отличается от post или не указан';
  if(p.marked_as_ads)return 'Рекламная отметка';
- if(p.postponed_id)return 'Признак отложенной записи';
  if(p.from_id!=null&&p.from_id!==-CLIENT)return 'Другой автор';
  if(typeof p.text!=='string'||!positive(p.date))return 'Неполные данные';
  if(p.date>=CUT)return 'За пределами периода';
  if(!match(p.text))return hits.test(normalize(p.text))?'Текстовое исключение':'Нет ключевого слова';
  if(Array.isArray(p.attachments)&&p.attachments.some(a=>a?.type==='photo'&&a.photo?.owner_id!=null&&a.photo.owner_id!==p.owner_id))return 'Фото другого владельца';
- if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except))return 'Не удалось проверить вложения';
+ if(p.postponed_id&&!published)return 'Публикация из исходного списка не подтверждена в ленте';
+ if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except,published))return 'Не удалось проверить вложения';
  if(p.can_delete===0||p.can_delete===false)return 'Только просмотр по правам аккаунта';
  return '';
 }
-async function scan(call,except,notify,track=new Set()){
+async function scan(call,except,notify,track=new Set(),valid=async()=>false){
  const observed=new Map();
- notify('Запрашиваем доступные публикации ВК. Только чтение…');
+ notify('Запрашиваем доступные публикации вк. Только чтение…');
  let total,offset=0,allIds=new Set(),plan=[];
  do{
    const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
    if(total===undefined)total=r.count;
    check(Number.isSafeInteger(total)&&total>=0&&r.count===total&&Array.isArray(r.items)&&(r.items.length||!total),'Стена изменилась или получен неполный ответ.');
    for(const p of r.items){
-     if(p?.is_deleted&&p.owner_id===-CLIENT&&positive(p.id)){
-     if(track.has(p.id))observed.set(p.id,p);
-     continue;
-   }
-   identity(p,CLIENT);
+     check(p?.owner_id===-CLIENT&&positive(p.id),'Не удалось подтвердить стену и номер поста.');
      check(!allIds.has(p.id),'Повтор номера при чтении стены. Нужна повторная проверка.');
      allIds.add(p.id);if(track.has(p.id))observed.set(p.id,p);
+     if(p.is_deleted)continue;
+     identity(p,CLIENT);
      // This page was requested with filter=owner. Never infer authorship from owner_id alone.
      const verified=p.from_id==null?{...p,from_id:-CLIENT}:p;
-     const word=previewMatch(verified,except);
+     // A historical scheduling ID is insufficient on its own. Only accept
+     // a reviewed, exact record observed on the owner's published wall.
+     const published=!!p.postponed_id&&track.has(p.id)&&originalIds.includes(p.id)&&
+       p.post_type==='post'&&p.date<CUT&&typeof p.text==='string'&&await valid(p);
+     const word=previewMatch(verified,except,published);
      if(word)plan.push({id:p.id,text:p.text,date:p.date,word,snapshot:stamp(verified),blocked:p.can_delete===false||p.can_delete===0});
    }
    offset+=r.items.length;notify('Прочитано '+offset+' из '+total+'. Подходят '+plan.length+'. Изменений нет.');
@@ -129,18 +131,22 @@ async function diagnostics(call,except,valid,notify){
      continue;
    }
    const arr=items(response);
-   check(Array.isArray(arr)&&arr.every(p=>p?.owner_id===-CLIENT&&part.includes(p.id))&&new Set(arr.map(p=>p.id)).size===arr.length,'Ответ ВК не соответствует запрошенным номерам.');
+   check(Array.isArray(arr)&&arr.every(p=>p?.owner_id===-CLIENT&&part.includes(p.id))&&new Set(arr.map(p=>p.id)).size===arr.length,'Ответ вк не соответствует запрошенным номерам.');
    for(const p of arr)direct.set(p.id,p);
  }
  let feed,feedError='';
- try{feed=await scan(call,except,notify,new Set(originalIds))}
+ try{feed=await scan(call,except,notify,new Set(originalIds),valid)}
  catch(e){if(!(e instanceof Halt)||e instanceof Stopped)throw e;feedError=e.message}
+ const listed=new Set(feed?.plan.map(p=>p.id));
  async function describe(p){
    if(!p)return 'нет в ответе';
-   if(p.is_deleted===1||p.is_deleted===true)return 'ВК пометил запись удалённой';
-   const reason=reasonFor(p,except);
-   if(typeof p.text!=='string'||!positive(p.date))return reason||'неполные данные';
-   const same=await valid(p);
+   if(p.is_deleted===1||p.is_deleted===true)return 'вк пометил запись удалённой';
+   const complete=typeof p.text==='string'&&positive(p.date);
+   const same=complete&&await valid(p);
+   const inFeed=feed?.observed.get(p.id);
+   const published=same&&listed.has(p.id)&&inFeed?.date===p.date&&inFeed.text===p.text;
+   const reason=reasonFor(p,except,published);
+   if(!complete)return reason||'неполные данные';
    return [reason,!same?'текст или дата отличаются':''].filter(Boolean).join(', ')||'совпадает';
  }
  const report=[],totals=new Map();
@@ -152,15 +158,19 @@ async function diagnostics(call,except,valid,notify){
      left==='совпадает'&&right==='совпадает'?'сейчас совпадает':
      !a&&!b?'нет в обоих ответах, причина неизвестна':
      !a&&right==='совпадает'?'доступна по номеру, отсутствует в ленте':
-     a&&left==='совпадает'?'ответы ВК расходятся':a?left:right;
+     a&&left==='совпадает'?'ответы вк расходятся':a?left:right;
    if(difference.has(id))totals.set(state,(totals.get(state)||0)+1);
    report.push({id,left,right,state});
  }
- const summary=['Результат по 41 записи',...[...totals].map(([key,n])=>n+' — '+key)].join('\n');
+ const both=report.filter(r=>r.left==='совпадает'&&r.right==='совпадает').length;
+ const matched=report.filter(r=>r.left==='совпадает').length;
+ const summary=[feed?'В ленте совпало '+matched+' из 109.':'Лента не проверена.',
+   'В обоих ответах совпало '+both+' из 109.',
+   'Из 41 ранее пропущенной записи',...[...totals].map(([key,n])=>n+' — '+key)].join('\n');
  const lines=flag=>report.filter(x=>difference.has(x.id)===flag).map(x=>'№ '+x.id+' | лента — '+x.left+' | по номеру — '+x.right);
- const detail=['ВК · версия 1.7 · группа 166540421 · '+new Date().toISOString(),
+ const detail=['вк · версия 1.8 · группа 166540421 · '+new Date().toISOString(),
  feed?'В ленте '+feed.total+' записей. По фильтру найдено '+feed.plan.length+'.':'Сбой чтения ленты. '+feedError,
- summary,'Отсутствие в ответе не подтверждает удаление.','', '41 расхождение',...lines(true),'','68 общих записей',...lines(false)].join('\n');
+ summary,'Отсутствие в ответе не подтверждает удаление.','', '41 ранее пропущенная запись',...lines(true),'','68 общих записей',...lines(false)].join('\n');
  return {detail,summary,report,partial:!!feedError||!!errors.size};
 }
 class ReadError extends Halt {}
@@ -174,11 +184,11 @@ const show=s=>el('Status').textContent=s;
 function guard(){if(stop)throw new Stopped('Проверка остановлена.')}
 function code(e){
  const x=e?.error_data?.error_reason||e?.error_data||e?.error||e;
- return Number.isInteger(x?.error_code)?' Код ВК '+x.error_code+'.':'';
+ return Number.isInteger(x?.error_code)?' Код вк '+x.error_code+'.':'';
 }
 function timed(job,ms){
  let timer;
- return Promise.race([job,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new ReadError('ВК не ответил вовремя.')),ms)})]).finally(()=>clearTimeout(timer));
+ return Promise.race([job,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new ReadError('вк не ответил вовремя.')),ms)})]).finally(()=>clearTimeout(timer));
 }
 function reader(token){
  return async(method,params)=>{
@@ -201,9 +211,9 @@ el('Scan').onclick=async e=>{
  try{
    cases();const except=excludes(window.LIST,'');
    check(window.reviewedVK?.length===109&&window.crypto?.subtle,'Не удалось загрузить исходные данные. Обновите страницу.');
-   show('Ожидаем разрешение ВК…');
+   show('Ожидаем разрешение вк…');
    const auth=await timed(bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall'}),90000);
-   guard();check(auth?.access_token,'Доступ ВК не подтверждён.');
+   guard();check(auth?.access_token,'Доступ вк не подтверждён.');
    const result=await diagnostics(reader(auth.access_token),except,approved,show);
    guard();report=result.detail;el('Audit').textContent=report;el('Detail').hidden=false;
    show((result.partial?'Частичная проверка. ':'Проверка завершена. ')+'Сохраните отчёт.\n'+result.summary);
@@ -217,7 +227,7 @@ el('Save').onclick=()=>{
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
- show('Откройте приложение № '+APP+' внутри ВК.');return;
+ show('Откройте приложение № '+APP+' внутри вк.');return;
 }
 el('Scan').disabled=false;show('Готово к проверке. Изменения на стене отключены.');
 })();
