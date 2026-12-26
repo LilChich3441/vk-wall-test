@@ -34,30 +34,18 @@ textarea{width:100%;height:160px;font:12px monospace;background:var(--card);colo
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Проверка по словам · версия 1.6</small>
+<small>Сверка записей · версия 1.7 · только чтение</small>
+<h2>МногоПутешественники · № 166540421</h2>
+<p>Сравним 109 записей из исходного списка с лентой сообщества и проверим каждую по номеру. Отдельно покажем 41 запись, которой не было во второй выгрузке.</p>
+<button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
 <div id="wpStatus" role="status" aria-live="polite">Подключение к ВК…</div>
-
-<details id="wpClient" open>
-<summary><b>МногоПутешественники · проверка стены № 166540421</b></summary>
-<p>Только посты до 1 октября 2026 года, 00:00 МСК. Целые слова «анонс», «цена», «стоимость», «запись», «ссылка», «записаться». Исключения имеют приоритет. Отдельные фотографии не удаляются.</p>
-<label>Дополнительные номера для сохранения, через запятую
-<input class="wpInput" id="wpSkip" inputmode="numeric" autocomplete="off"></label>
-<button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
-<p class="muted">Проверяем доступные вашему аккаунту публикации сообщества. Права редактора для запуска не требуются. Для удаления потребуются права редактора или администратора.</p>
-<div id="wpCount" class="muted"></div><button id="wpSave" type="button" class="sec" disabled>Сохранить список HTML</button><div id="wpPlan"></div><div id="wpActions" hidden>
-<p>Удаление доступно только для неизменённых постов из списка 25 декабря. Убедитесь, что у вас есть резервная копия. Сверьте первую запись перед подтверждением. После её удаления отдельно проверьте результат на стене.</p>
-<button type="button" id="wpCheck" disabled>Проверить права и список без удаления</button><br>
-<button type="button" class="red" id="wpFirst" disabled>Посмотреть первую запись</button>
-<button type="button" class="red" id="wpRest" disabled>Перейти к удалению остальных</button>
-<div id="wpConfirm" hidden><a id="wpReview" target="_blank" rel="noreferrer"></a><p id="wpQuestion" style="overflow-wrap:anywhere"></p>
-<button type="button" class="red" id="wpYes" disabled>Подтверждаю удаление</button>
-<button type="button" class="sec" id="wpNo">Отмена</button></div></div>
-</details>
-<details><summary>Что защищено</summary>
-<p>Посетили, благодарим, побывали, поделиться, в фотоальбоме, фотоальбом:, Фото:, Многопутешественников, Многопутешественники, Больше фото:, познакомились. Сохраняются хештеги с окончанием МП, #ЦифровойКодЛета и #ПалитраМногопутешественника, благотворительные и бесплатные записи, прежние защищённые номера и дополнительные исключения. Закрепы, репосты, сомнительные вложения и специальные записи пропускаются.</p></details>
+<button id="wpSave" type="button" disabled>Сохранить отчёт TXT</button>
+<p class="muted">В отчёте только номера и результаты сверки. Если скачивание недоступно, скопируйте отчёт из раздела ниже.</p>
+<details id="wpDetail" hidden><summary>Отчёт по всем 109 записям</summary>
+<div id="wpAudit" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;user-select:text"></div></details>
 </section>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=16"></script></body></html>
+<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=17"></script></body></html>
