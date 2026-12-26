@@ -86,10 +86,10 @@ async function scan(call,except,notify,track=new Set(),valid=async()=>false){
  do{
    const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
    if(total===undefined)total=r.count;
-   check(Number.isSafeInteger(total)&&total>=0&&r.count===total&&Array.isArray(r.items)&&(r.items.length||!total),'Стена изменилась или получен неполный ответ.');
+   if(!(Number.isSafeInteger(total)&&total>=0&&r.count===total&&Array.isArray(r.items)&&(r.items.length||!total)))throw new UnstableFeed('Стена изменилась или получен неполный ответ.');
    for(const p of r.items){
      check(p?.owner_id===-CLIENT&&positive(p.id),'Не удалось подтвердить стену и номер поста.');
-     check(!allIds.has(p.id),'Повтор номера при чтении стены. Нужна повторная проверка.');
+     if(allIds.has(p.id))throw new UnstableFeed('Повтор номера при чтении стены. Нужна повторная проверка.');
      allIds.add(p.id);if(track.has(p.id))observed.set(p.id,p);
      if(p.is_deleted)continue;
      identity(p,CLIENT);
@@ -171,7 +171,7 @@ async function diagnostics(call,except,valid,notify){
    'В обоих ответах совпало '+both+' из 109.',
    'Из 41 ранее пропущенной записи',...[...totals].map(([key,n])=>n+' — '+key)].join('\n');
  const lines=flag=>report.filter(x=>difference.has(x.id)===flag).map(x=>'№ '+x.id+' | лента — '+x.left+' | по номеру — '+x.right);
- const detail=['вк · версия 1.10 · группа 166540421 · '+new Date().toISOString(),
+ const detail=['вк · версия 1.11 · группа 166540421 · '+new Date().toISOString(),
  feed?'В ленте '+feed.total+' записей. По фильтру найдено '+feed.plan.length+'.':'Сбой чтения ленты. '+feedError,
  summary,'Отсутствие в ответе не подтверждает удаление.','', '41 ранее пропущенная запись',...lines(true),'','68 общих записей',...lines(false)].join('\n');
  const partial=!!feedError||!!errors.size;
@@ -247,14 +247,209 @@ async function inspectNine(call,except,notify){
  const summary=[directError||feedError?'Проверка неполная.':'Сверка завершена.',
    'Доступно хотя бы в одном ответе '+found+' из 9. В обоих ответах совпало с архивом '+both+' из 9.',
    feed?'Проверено публикаций в ленте '+feed.total+'. Только по другим формам слов найдено ещё '+forms.size+'.':'Лента не проверена. Подсчёт форм слов недоступен.'].join('\n');
- return {summary,detail:['вк · версия 1.10 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
+ return {summary,detail:['вк · версия 1.11 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
    'Отсутствие в ответе не подтверждает удаление. Проверка не меняет список из 109 записей.',...lines,
    'Другие формы слов в ленте с учётом исключений. Только для просмотра.',...[...forms].map(([id,w])=>'№ '+id+' · '+w)].join('\n')};
 }
+// Read-only references from VK-audit-9 (1).txt. They cannot authorize a write.
+const extraRefs=new Map([
+ [162297,["анонсы","c595c3d509649c952f1eaa2e458b3a689df1829de7e2ba2bf2abe826ab71d4ce"]],
+ [161815,["цены","ce8f0b2090d67522f30112e2a812369697278371c96cc173c81830b6ade51b9c"]],
+ [161457,["записи","3c63b101367d38343eb80f60fde3556e50b9e130368094098b8eec710217e3fb"]],
+ [161347,["цену","29f461f77997584484fabfd82405fc0eb662fccd00a7119a8d19795809efa33d"]],
+ [161064,["записи","7aa1bc0fe1d8c830f08bc08abd52a2198f0c5fff191f437b44ae68b6af205fe5"]],
+ [161060,["ссылку","077bb2136286f2d32975bca0c19bc767fc05545e15f96211173b2a0eb4c39e3f"]],
+ [160997,["ссылку","310b353a2c05fdc1cb175ff123055ca57e41c2da31a54dd940f4be49e8ce60a6"]],
+ [160833,["ссылке","409b5789fb338187df9077ec37a925111fb08a19c823fe50c1d4478c1fc5466c"]],
+ [160328,["цен","007d83636da52ed4ef5eb1dbf416d4926e513eb7ee092193f298536190032d1c"]],
+ [159822,["цене","ac85065af792802921064c77b0c64e474b8a3997a13f3f5658dcf61f614e7918"]],
+ [158945,["анонсами","cd6b35048aecef944da4f587e3e06526a84eb02e4b10c119c884d25c0fc07d85"]],
+ [158774,["цены","98fe1ec53fb09da419b4974781b0463f0de64936f2137c39e4c3915093e65e96"]],
+ [158175,["цену","7a2a68d87cf4f56c02109b4bad6c5799db069a593085fa32da3d98cc22283a3a"]],
+ [157953,["записи","0da290a003b837d4adc777d8b500b2c7c248ae041334ca9ad886130a977adb7b"]],
+ [156966,["ссылку","256ac392f02ebb99b2d3cfe49c20b3a7101aa5eb9535cd0bd92aa3d8b03f1d95"]],
+ [156062,["цены","499fe1f442ccc2f4e4f201de3bf4ee7fbfa2f41d7ff452cc2295aece60ed69ef"]],
+ [155930,["ценой","5cc701d7719579a95c0c769c064b24db0d1a1d1343144592d9f4df35f19727ff"]],
+ [155845,["анонсов","39354215b58b5efefdfd9b7b06fe72605be68c6025f3148cfe378cc8003bb40f"]],
+ [155804,["ссылке","3f0134d933a373565673dd8f49f7a5c5b03bd8e446d99fcccfc9585959972eac"]],
+ [155101,["записи","9110c696ac5e4448f7dcac1cbf2dfb7a4c144d756f74d69b18cda95026da1734"]],
+ [154877,["ссылках","720839640c80f349e01e5efe62af6d7082d47018b7c77d070067152e23b40cb6"]],
+ [154224,["цены","133c839428b8a7e5e3f0f5739dcec52e2c221afc7685f1364c23a310220cccbd"]],
+ [153837,["ценам","23c0224beb220d4ca84be4a8ac52e269d913ee195df404b0a948087132488c04"]],
+ [152853,["записи","3f303f26db35f699e59bbfaa394805e7596cd2be22c0fbf108d46efe6b7ffd2c"]],
+ [152419,["цены","5b29d8175eba039ce49715aa0205ea2460640867d6aa9d708607ac1e844b27af"]],
+ [151985,["ценой","8a89b7a2907e5b1918b7ca90d5811ac8d011aa0df3dbf3582e70fb3bd50011a8"]],
+ [151700,["цене","533cccf2f1da0b308b027b30e7eea562fd9be9544d9143e26c275af3d3816efb"]],
+ [151196,["стоимости","de4aa0ef6a3658940932951e233d956414d8339b9e6fb67db533dd3c9eaa2737"]],
+ [150824,["ссылке","b3d7b089553e6eecb95114a5435010c80bc9168b6485d526e5aa3b0ce3dc4555"]],
+ [150486,["цены","fddd830c79427f7a4a7a39be0e1faaa0851df297aee682d411d3f788eb62615e"]],
+ [148341,["цену","983df216bf8d7b649a604057e7c8d8c9400392510c354ae976a102f494fdec3e"]],
+ [148112,["цену","7813cd769be05e1205df2463f3e1b8373e67e1ad3b3e5edafdffa2c75f62eac0"]],
+ [144338,["ссылке","87943c72ee0892ca5bdbfbc35e97eaba1842b56e12509bab403223d3968bae43"]],
+ [144010,["ссылке","ba1711d3bdf1d62230f23e71fed8b4dadcb2affa55569937eb3260ba12b6b4e1"]],
+ [142579,["цене","baf1daf79430faca0dad54c97c1b614e77ef565e3555aee6212c00071599810d"]],
+ [142379,["цены","0811ac06b708f34c880b64409bf7b3352c6433345b75b9d815d6defcb8dfbfc4"]],
+ [141893,["цен","fda3a1d2428dd2328b6692333c01e8d63e2a11c5aace4693f9bc96d4518608b6"]],
+ [141394,["анонсом","981930e8aaf3ebfe7943496fe656460fc9c777f7717be2cea5b66f4723920c8c"]],
+ [141123,["цены","6e463e786ff48c851392c3f752ce7a646ce2a954ce214f4bca2b56de16651b69"]],
+ [140988,["ценой","33d961931bce080fbe7cc512264c8e93f27a8b37339205aa52c9cdf429a7795f"]],
+ [140839,["записи","6e7215d77c8b729e9afd52a7ae062227f9878880f941e34b29618270630c77b8"]],
+ [139839,["цены","dabf4d10963a24c09647d5171a1557f90ff3c7c95adeb62322cd571e4b77446a"]],
+ [139822,["цены","1c23f5aafbf805dc0eb37bb37a6e857b27c517fd655c457f45be0d18b6e4fa76"]],
+ [139648,["цены","09aa6ae8e454689be1e69e212f06efc03a0c61fd40d6d35c3becf5a3c4d72baa"]],
+ [138840,["цены","5f0f077d4b90ca5b62ee7ae80e1ec1b5ae8c8c3c35a6d982132f24e768f76bdb"]],
+ [138664,["записи","9650a8181e4ea998f814ace195d809d22b3301de6d22c73dbca271f8c681e546"]],
+ [138471,["записи","29c7b2abe84b8d2cb3ce5da6d3ed41e3039c1b661026d8cbc754523358b42963"]],
+ [138155,["цены","ddf128277a7d5951fae29ce62321d31da6f5b29db6de64683a254d1d65b5fa2d"]],
+ [136681,["анонсом","51aba2ca10ae17c4163b8ca49cb226e6b1de0a486c7f327b961df307d5e4c197"]],
+ [135739,["записи","627fc6b06ebc8d0cbcd7f0b85dec435768c414556a73ed829b2bc1e5cf1d4e67"]],
+ [135618,["записи","7ebfbce560ddb5eab33f6164fa03f8810b6777c3add5e5ad82676727a03da1cc"]],
+ [135371,["цены","e3ce28e620020c70adc1dc507c0c0ed40c8d0818c32db2d606e7dcaf798849af"]],
+ [133723,["цены","5a8d824ed0ee5df14af71dd63d4b514a59acdc0d3e58ab4dc2e296c6cf1cdccf"]],
+ [133642,["записей","eafda1dd40662bcc7dccb285eb06c0466e8aeca9abfc5d0dba1f77002623c577"]],
+ [132929,["цену","55fa1460586071d963928c876f3405153e32a5c2c527a181b091f3c702458535"]],
+ [132307,["анонсами","86c51897106acf6af607dd59f19364d98591f5c24dc304bd7713191bc839940c"]],
+ [131940,["анонсами",null]],
+ [130848,["цены","10d5e4747d52c0ed1022a66857306fa53a568fa9e9be150436c6ae0ff21b2e29"]],
+ [130843,["анонсами","5ee43ddce8a6f24e17bb79f577e08a488c1786f4b11e39fc718a4a8629dc3258"]],
+ [130741,["анонсами","38ed14ce837ad8ff14ca4eaf15f0be3bc231c290801a6bb7c61a918005f14e70"]],
+ [130585,["цене","dcd365b6b33034339b548f6621fdce789c39a1e2e7facb15ab1b72d576bffbd2"]],
+ [128992,["цены","12e5ba63d0de6f3ee9d62ffcb47f604e076de4f126cfc8f196345c06b20e77b7"]],
+ [128856,["цены","bb5d3b7f439361ab8e05fa5b724cac4448b9419f473e601d7c2bba20a7f281a3"]],
+ [127915,["ценам","9684143e35525d1ed9dcc2c360ee9ab5fac78bbedc78edf2efe5e8541794f031"]],
+ [127387,["цене","ad8205a9762518021aaf47ae6ef87b64267c77370b178b74ce8dcd0ad3744f96"]],
+ [127047,["записях","e3bf3ed7a40fb1bf985cce48849b7c807a2df96cb2e56897c774ee1adf878c0a"]],
+ [125820,["стоимости","a27a2c70061ae3e5dc1a3b89b4fef74c964b74826538398e6fa12ddcc2c1354a"]],
+ [124936,["ссылки","bea2d051bfdb5e45a8417db1163c40e3d04b6da84c92b19169410b2297ab3ce8"]],
+ [123188,["записях","6116b854681eb79b602ec5678304e9febcb92bc9d778fe2a7637032e5af0c708"]],
+ [122201,["цен","1a81202ae223911e903eca2c2d8250e03672109fdd523086ca47cbcae030faab"]],
+ [121260,["ссылке","0816e2b807a094218b6fdfd61da02ecae262dd5c7ff2f99232f84096cc6b98e6"]],
+ [118321,["цен","7bf94040971fd1f6a22b11fd76eb500bd84f649ca83a4b6553b007ef7a776c7b"]],
+ [118306,["ценой","4b33665a65f0e03d17c38ad4480e05c7233e0f440f57a8e626a246ddc7277805"]],
+ [115255,["анонсы","a856683610100784669ff926b7567d3f65dae699504055b004bef950722166bc"]],
+ [113795,["ценой","c6a6d452f73143139c8a50d1bc729b6609093548da1b8e9dba462cbc80ef1905"]],
+ [113788,["записи","1d318e7c834228aea7cd4d2ed770887937fa88fb77b18eb30b6bb9ba4d8e5523"]],
+ [113783,["цене","6c88bc0600599084d0102cf05458916f1f232294066056ea02c8bb01df31cca3"]],
+ [113618,["записи","6ed56ad9f8d5e26ad123a75126fdbe3d8c2f0175e2241583139ca7c02317b95b"]],
+ [113492,["записи","5da1b9aae551b6a31607ff01d3723cfbeb56796114058232d479f45d311d39cc"]],
+ [113108,["ссылки","360d2497efb4798cbae4ff8db390f4e5a28c9072bf21d74bfab917ed64796406"]],
+ [112801,["ценою","8535c01f5a8f8a6f49abb48d35efd9eec5dc85d526f5855c6be795648f2d3cad"]],
+ [112674,["ссылки","c91251eda22a0de44a4492e089e5a95125ed3627ab589a28b5dd3543c1b555c1"]],
+ [112416,["ценой","f65381c6a284a808787178fc965b88ef8843c4cd93c65e83af573ab1a324da9c"]],
+ [111936,["ссылки","c78a994c5b9bb515804fc635d2bfa265eb23a40602fe10ba2c4cdddaf445a362"]],
+ [111355,["ссылки","2be4a44bbaa4cc760db608e48a48ba5381bae801f5decac01a66b6241de2a3fa"]],
+ [110975,["записям","1f32163b9fbf07fb32fc5494422df96d800d742bd34345e06c3aae21e5d73011"]],
+ [110937,["ссылки","51d1c1205c29bce61071ca6dcca85eb5f2d86b9dd3adb264c600ba44c9a98d46"]],
+ [110891,["ценой","400abe4da8c448e9a0c01c4be6c3cd300cccc96357dc06d0be579f51a3ba4678"]],
+ [110870,["ценой","7e0d515bc87b56572c411cc39ced41640548d9a4b54c953984a92f7afd945e48"]],
+ [110680,["ссылки","f7c7a59878eb9fbd53696bca627ab19b5a3f617728d498cd6ed80403f21ecf21"]],
+ [110461,["ссылки","57b129305a6cd013980615fbfecc64196ce51324e055569c49e31c3d1a8eadec"]],
+ [110054,["ссылки","f63069b14f90687c3348d91c9d7259f37e5846b42ab29b61ca7f3ed839755c98"]],
+ [109317,["ссылки","1bbd9e5679c8fa3f140ccf8fa5696d6574cdfd1e958bca08dc84185c71a0dc67"]],
+ [109015,["ссылки","8decaedd4f1f8b4feaffa5115b73acd8c172d82786eadb5c339d7e27db9f4d19"]],
+ [108874,["цены",null]],
+ [108784,["цене",null]],
+ [108674,["ссылки","e35353e46a283a23c9131711e3f084b7b1e6b7643b46b421153dda963b0c2b83"]],
+ [108436,["цен","9d84b35643cab3cb31e3df1ed7836d0daced97f32d6d82677fec1ee9e4d4991a"]],
+ [106348,["ссылки","d216a7bc8aed3948141b1da3cbd03e49dc0ec26141fa7009276064a9b850da3d"]],
+ [104900,["цены","2829bbf3c465e59adccb31e582dbf17ab4d316978b06f258734d57f8d75b9c00"]]
+]);
+const reviewIds=Object.freeze([...originalIds,...extraRefs.keys()]);
+const reviewQueries=[];
+for(let i=0;i<reviewIds.length;i+=20){
+ reviewQueries.push(reviewIds.slice(i,i+20).map(id=>'-'+CLIENT+'_'+id).join(','));
+}
+function reviewReason(p,except,published){
+ if(!p)return 'нет в ответе';
+ if(p.is_deleted)return 'вк пометил запись удалённой';
+ if(except.has(p.id))return 'защищённый номер';
+ if(p.is_pinned)return 'закреп';
+ if(p.copy_history)return 'признак репоста';
+ if(p.post_type!=='post')return 'другой или неизвестный тип записи';
+ if(p.marked_as_ads)return 'реклама';
+ if(p.from_id!=null&&p.from_id!==-CLIENT)return 'другой автор';
+ if(typeof p.text!=='string'||!positive(p.date))return 'неполные данные';
+ if(p.date>=CUT)return 'за пределами периода';
+ const s=normalize(p.text);
+ if(kept.test(s))return 'слово или фраза для сохранения';
+ if(hash.test(s))return 'защищённый хештег';
+ if(/(?:благотворительн|бесплатн)/iu.test(s)&&/запис/iu.test(s))return 'бесплатное или благотворительное мероприятие с записью';
+ const pattern=hits.test(s)?hits:inflections;
+ if(!pattern.test(s))return 'нет ключевого слова';
+ if(p.postponed_id&&!published)return 'публикация не подтверждена в ленте';
+ if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except,published,pattern))return 'чужое фото или неполные данные вложений';
+ return '';
+}
+async function inspectAll(call,except,notify){
+ check(reviewIds.length===209&&new Set(reviewIds).size===209&&reviewIds.every(id=>positive(id)&&!nineIds.includes(id)),'Неверный состав списка.');
+ const direct=new Map(),errors=new Map(),track=new Set(reviewIds);
+ let feed,feedError='';
+ // Never mix pages of two different wall snapshots. Restart at most once.
+ for(let attempt=0;attempt<2;attempt++){
+   try{
+     feed=await scan(call,except,s=>notify((attempt?'Повторная сверка. ':'')+s.split(' Подходят ')[0]),track);
+     break;
+   }catch(e){
+     if(!(e instanceof Halt)||e instanceof Stopped)throw e;
+     if(!attempt&&e instanceof UnstableFeed)continue;
+     feedError=e.message;break;
+   }
+ }
+ for(const [i,posts] of reviewQueries.entries()){
+   const batch=reviewIds.slice(i*20,i*20+20);
+   notify('Сверяем по номерам · '+(20*i+batch.length)+' из 209');
+   try{
+     const arr=items(await call('wall.getById',{posts}));
+     check(Array.isArray(arr)&&arr.every(p=>p?.owner_id===-CLIENT&&batch.includes(p.id))&&new Set(arr.map(p=>p.id)).size===arr.length,'Некорректный ответ по номерам.');
+     for(const p of arr)direct.set(p.id,p);
+   }catch(e){
+     if(!(e instanceof Halt)||e instanceof Stopped)throw e;
+     for(const id of batch)errors.set(id,e.message);
+   }
+ }
+ const result=[],lines=[];
+ const complete=p=>p&&!p.is_deleted&&positive(p.date)&&typeof p.text==='string';
+ const snap=p=>complete(p)?{date:p.date,text:p.text}:null;
+ for(const id of reviewIds){
+   const a=feed?.observed.get(id),b=direct.get(id),ref=extraRefs.get(id);
+   const published=!!complete(a)&&a.post_type==='post';
+   const left=feedError||reviewReason(a,except,published),right=errors.get(id)||reviewReason(b,except,published);
+   const same=!!(complete(a)&&complete(b)&&a.date===b.date&&a.text===b.text);
+   const p=complete(a)?a:complete(b)?b:null;
+   const word=p?(match(p.text)||match(p.text,inflections)).toLowerCase():'';
+   const historical=!p?'нет данных':ref&&!ref[1]?'нет архивной копии':
+     (ref?await fingerprint(p)===ref[1]:await approved(p))?'совпадает':'текст или дата изменились';
+   const reasons=[];
+   if(left)reasons.push('лента — '+left);
+   if(right)reasons.push('по номеру — '+right);
+   if(complete(a)&&complete(b)&&!same)reasons.push('ответы вк различаются');
+   if(ref&&word!==ref[0])reasons.push('другое совпадение, ожидалось «'+ref[0]+'»');
+   if(historical!=='совпадает')reasons.push(historical);
+   const denied=[a,b].some(x=>x?.can_delete===0||x?.can_delete===false);
+   const ok=!reasons.length&&same;
+   const current=!!(same&&!left&&!right);
+   const row={id,source:ref?'склонения':'исходный',word,previous:ref?.[0]||null,current,ok,historical,
+     left,right,denied,reasons,feed:snap(a),direct:same?'совпадает с лентой':snap(b)};
+   result.push(row);
+   lines.push('№ '+id+' · '+(word||'—')+' · '+(ok?'совпадает':reasons.join('. '))+(denied?' · только просмотр':''));
+ }
+ const n=fn=>result.filter(fn).length;
+ const gaps=reviewIds.filter(id=>!direct.has(id)||!feed?.observed.has(id));
+ const summary=[feedError||errors.size||gaps.length?'Сверка неполная.':'Сверка завершена.',
+   feed?'Прочитано публикаций в ленте '+feed.total+'.':'Лента недоступна. '+feedError,
+   'Прошли фильтры в обоих ответах с одинаковым текстом и датой — '+n(r=>r.current)+' из 209.',
+   'Подтверждены также по сохранённой копии — '+n(r=>r.ok)+'. Требуют проверки — '+n(r=>!r.ok)+'.',
+   'Исходный список — '+n(r=>r.ok&&r.source==='исходный')+' из 109. Склонения — '+n(r=>r.ok&&r.source==='склонения')+' из 100.',
+   'Нет сохранённого текста для сравнения у трёх записей. Отсутствие в ответе не подтверждает удаление.',
+   ...(gaps.length?['Не получены в одном или обоих ответах — '+gaps.length+'. Номера '+gaps.slice(0,12).join(', ')+(gaps.length>12?'…':'.')]:[])].join('\n');
+ const detail=['вк · версия 1.11 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
+ return {summary,detail,report:detail+'\nДанные для сверки · одна запись JSON на строку\n'+result.map(r=>JSON.stringify(r)).join('\n')};
+}
+class UnstableFeed extends Halt {}
 class ReadError extends Halt {}
 class Stopped extends Halt {}
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={diagnostics,scan,originalIds,difference,cases,ReadError,match,formOnly,nineIds};return;
+ module.exports={diagnostics,scan,originalIds,difference,cases,ReadError,match,formOnly,nineIds,reviewIds,reviewReason};return;
 }
 async function group(call,g){
  const r=await call('groups.getById',{group_ids:String(g),fields:'is_admin,admin_level'});
@@ -292,7 +487,7 @@ const el=id=>document.getElementById('wp'+id),bridge=window.vkBridge;
 const journalKey=id=>'vk:dec:wall:'+CLIENT+':'+id;
 const show=s=>{el('Status').textContent=s;el('Progress').textContent=records.length?s:''};
 let inFlight=0;
-let nineMode=false;
+let nineMode=false,fullMode=false;
 let busy=false,stop=false,next=0,report='',records=[],total=0,except=new Set(),pending=null,checkedAt=0,failed=false;
 const done=new Set(),omitted=new Set();
 const selected=()=>records.filter(r=>!done.has(r.id)&&!omitted.has(r.id));
@@ -300,10 +495,12 @@ function guard(){if(stop)throw new Stopped('Остановлено.')}
 function proof(){return pending?.rest?String(pending.queue.length):String(pending?.queue[0].id)}
 function refresh(){
  const hold=busy||!!pending, n=selected().length;
- el('Nine').disabled=el('Scan').disabled=el('Skip').disabled=hold;
+ el('All').disabled=el('Nine').disabled=el('Scan').disabled=el('Skip').disabled=hold;
  el('Stop').disabled=!busy||stop;
  el('Halt').hidden=!busy||stop;
  el('Save').disabled=hold||!report;
+ el('Save').textContent=fullMode?'Сохранить отчёт 209 с текстами TXT':'Сохранить отчёт TXT';
+ el('Hint').textContent=fullMode?'Файл содержит номера, даты, результаты и доступные тексты записей. Сохраняется на вашем устройстве.':'В отчёте только номера и результаты сверки.';
  el('Actions').hidden=!records.length;
  el('Export').disabled=hold||!n;
  el('Plan').inert=hold;
@@ -333,7 +530,7 @@ function render(){
  el('Plan').replaceChildren(frag);
 }
 function clearPlan(){
- nineMode=false;el('Title').textContent='Отчёт по всем 109 записям';el('Detail').open=false;
+ fullMode=false;nineMode=false;el('Title').textContent='Отчёт по всем 109 записям';el('Detail').open=false;
  records=[];omitted.clear();done.clear();checkedAt=0;pending=null;failed=false;report='';
  el('Plan').replaceChildren();el('Detail').hidden=true;el('Audit').textContent='';el('Proof').value='';
 }
@@ -346,7 +543,8 @@ function session(token,manage,confirmed){
    const id=params.post_id;
    const write=manage&&method==='wall.delete'&&params.owner_id===-CLIENT&&originalIds.includes(id)&&permits.has(id);
    const auditOnly=!manage&&!confirmed.length&&(feed||method==='wall.getById'&&params.posts===nineRequest);
-   check(nineMode?auditOnly:feed||direct||role||write,'Запрос запрещён.');
+   const fullRead=!manage&&!confirmed.length&&(feed||method==='wall.getById'&&reviewQueries.includes(params.posts));
+   check(fullMode?fullRead:nineMode?auditOnly:feed||direct||role||write,'Запрос запрещён.');
    guard();await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));guard();
    if(write){
      check(permits.delete(id)&&!omitted.has(id)&&!done.has(id)&&!except.has(id),'Номер не подтверждён.');
@@ -416,6 +614,17 @@ async function inspect(call,queue){
 el('Stop').onclick=()=>{if(busy){stop=true;refresh();show('Останавливаем…')}};
 el('Halt').onclick=el('Stop').onclick;
 el('Skip').oninput=()=>{if(!busy&&!pending){clearPlan();refresh();show('Исключения изменены. Проверьте стену заново.')}};
+el('All').onclick=async e=>{
+ if(!e.isTrusted||busy||pending)return;
+ clearPlan();fullMode=true;
+ el('Title').textContent='Отчёт по всем 209 записям';
+ await run(false,[],async call=>{
+   check(window.reviewedVK?.length===109&&window.crypto?.subtle,'Проверка сохранённых копий недоступна. Обновите страницу.');
+   const result=await inspectAll(call,excludes(window.LIST,el('Skip').value),show);
+   guard();report=result.report;el('Audit').textContent=result.detail;el('Detail').hidden=false;el('Detail').open=true;
+   show(result.summary);
+ });
+};
 el('Nine').onclick=async e=>{
  if(!e.isTrusted||busy||pending)return;
  clearPlan();nineMode=true;
@@ -499,7 +708,7 @@ function download(name,content,type){
  a.href=URL.createObjectURL(new Blob([content],{type:type+';charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-el('Save').onclick=()=>{if(report&&!busy&&!pending)download(nineMode?'VK-audit-9.txt':'VK-audit-109.txt','\ufeff'+report,'text/plain')};
+el('Save').onclick=()=>{if(report&&!busy&&!pending)download(fullMode?'VK-audit-209.txt':nineMode?'VK-audit-9.txt':'VK-audit-109.txt','\ufeff'+report,'text/plain')};
 el('Export').onclick=()=>{if(!busy&&!pending&&selected().length)download('VK-plan-'+new Date().toISOString().slice(0,10)+'.html',html(selected(),total),'text/html')};
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
  show('Откройте приложение № '+APP+' внутри вк.');return;
