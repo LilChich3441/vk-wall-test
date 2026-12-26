@@ -11,24 +11,24 @@ class Halt extends Error {}
 function check(ok,msg){if(!ok)throw new Halt(msg)}
 const positive=x=>Number.isSafeInteger(x)&&x>0;
 const normalize=s=>s.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/gu,'');
-function match(text){
+function match(text,pattern=hits){
  if(typeof text!=='string')return '';
  const s=normalize(text);
  if(kept.test(s)||hash.test(s)||(/(?:благотворительн|бесплатн)/iu.test(s)&&/запис/iu.test(s)))return '';
- return hits.exec(s)?.[1]||'';
+ return pattern.exec(s)?.[1]||'';
 }
 function candidate(p,except){
  if(p?.can_delete===0||p?.can_delete===false)return '';
  return previewMatch(p,except);
 }
-function previewMatch(p,except,published=false){
+function previewMatch(p,except,published=false,pattern=hits){
  if(!positive(p?.id)||!positive(p.date)||p.date>=CUT||except.has(p.id)||p.is_pinned||p.is_deleted||p.copy_history||
     p.post_type!=='post'||p.marked_as_ads||(p.postponed_id&&!published)||
     p.from_id!==p.owner_id||!Array.isArray(p.attachments??[]))return '';
  for(const a of p.attachments||[]){
    if(!a?.type||!a[a.type]||a.type==='photo'&&(a.photo.owner_id!==p.owner_id||!positive(a.photo.id)))return '';
  }
- return match(p.text);
+ return match(p.text,pattern);
 }
 function cases(){
  let count=0;
@@ -110,9 +110,12 @@ async function scan(call,except,notify,track=new Set(),valid=async()=>false){
 async function approved(rec){
  const hashes=window.reviewedVK;
  if(!Array.isArray(hashes)||hashes.length!==109||!window.crypto?.subtle)return false;
+ return hashes.includes(await fingerprint(rec));
+}
+async function fingerprint(rec){
  const bytes=new TextEncoder().encode(JSON.stringify([-CLIENT,rec.id,rec.date,rec.text]));
  const raw=await window.crypto.subtle.digest('SHA-256',bytes);
- return hashes.includes(Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,'0')).join(''));
+ return Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,'0')).join('');
 }
 const originalIds=Object.freeze([162273,162250,161934,161880,161773,161317,161235,159877,159832,159493,158749,158484,156781,156674,155047,154989,154979,154974,154855,154316,153974,152681,152238,151875,151518,150518,149999,149677,149436,149324,148910,148851,148662,148479,148377,148318,148186,148046,147901,147721,147714,147635,146887,146746,146103,146066,145844,145749,145305,142733,142688,142621,142444,142196,142153,142083,141313,141125,140963,140880,140381,140122,138662,137666,137335,136794,136698,136442,136323,135481,135235,134600,134522,134434,134353,134239,133658,133203,132741,132265,132219,132112,131456,128817,127261,125183,125155,124401,123941,123752,123598,123313,121356,119688,112178,111579,111428,111329,109813,109783,107791,107432,106519,106249,106028,105471,105345,104972,104104]);
 const difference=new Set([161880,161773,161317,161235,156781,156674,155047,154979,154316,153974,152681,152238,151875,148046,147721,141313,140963,140880,140381,138662,137666,137335,136698,134434,132265,128817,127261,125155,124401,123752,119688,111428,111329,109813,109783,107791,107432,106519,105471,104972,104104]);
@@ -168,7 +171,7 @@ async function diagnostics(call,except,valid,notify){
    'В обоих ответах совпало '+both+' из 109.',
    'Из 41 ранее пропущенной записи',...[...totals].map(([key,n])=>n+' — '+key)].join('\n');
  const lines=flag=>report.filter(x=>difference.has(x.id)===flag).map(x=>'№ '+x.id+' | лента — '+x.left+' | по номеру — '+x.right);
- const detail=['вк · версия 1.9 · группа 166540421 · '+new Date().toISOString(),
+ const detail=['вк · версия 1.10 · группа 166540421 · '+new Date().toISOString(),
  feed?'В ленте '+feed.total+' записей. По фильтру найдено '+feed.plan.length+'.':'Сбой чтения ленты. '+feedError,
  summary,'Отсутствие в ответе не подтверждает удаление.','', '41 ранее пропущенная запись',...lines(true),'','68 общих записей',...lines(false)].join('\n');
  const partial=!!feedError||!!errors.size;
@@ -183,10 +186,75 @@ async function diagnostics(call,except,valid,notify){
  }
  return {detail,summary,report,partial,verified,total:feed?.total};
 }
+// Read-only cross-check. Archive fingerprints never enter originalIds or reviewedVK.
+const archiveNine=Object.freeze({
+ "146796": "989e6b2cb725d0bc892c56b34d4cd1a5f3ebe4df192a40bcb8d9f73a82567549",
+ "147523": "b0781cbc473e34072359eef8298cf1122b213ff60bfebe06ad5fc357ab83ad47",
+ "148745": "7029c00d2e45247f2e472d49afd7bb8fd79370cdef49bb14db9898a5677de9ac",
+ "148893": "ba7784cad4ea6ab2d3759a80814b95e3c3f9146458991d9f81d2376d8d09c4cf",
+ "152316": "e8324c7c2e29cd06cb4338b14b1e13ce17ebe31799253a264c23efb740b0aecf",
+ "154095": "51eed5804ea36c61801a36aa4932ece6174bf222e4bb35474bf508eddfeb4607",
+ "154173": "36fdfaf39375ba0366fe94c0ba7c2bfae7b36e783a3a43e2297d16f3a6e42e79",
+ "154716": "77bb85a6fe444ddbcddb124db67e346750276a081553e884bdb74354f1bda832",
+ "161210": "a19a7b3a67c93ba2522a280efd5b50062d5f6da7a02cab102ac54d30c69e51ec"
+});
+const nineIds=Object.keys(archiveNine).map(Number);
+const nineRequest=nineIds.map(id=>'-'+CLIENT+'_'+id).join(',');
+const inflections=/(?:^|[^\p{L}\p{M}\p{N}_])(анонс(?:а|у|ом|е|ы|ов|ам|ами|ах)|цен(?:ы|е|у|ой|ою|ам|ами|ах)?|стоимост(?:и|ью|ей|ям|ями|ях)|запис(?:и|ью|ей|ям|ями|ях)|ссыл(?:к(?:и|е|у|ой|ою|ам|ами|ах)|ок))(?![\p{L}\p{M}\p{N}_])/iu;
+function formOnly(p,except){
+ if(!p||p.owner_id!==-CLIENT||originalIds.includes(p.id)||typeof p.text!=='string'||hits.test(normalize(p.text)))return '';
+ const sameOwner={...p,from_id:p.from_id??-CLIENT};
+ return previewMatch(sameOwner,except,true,inflections);
+}
+async function inspectNine(call,except,notify){
+ check(nineIds.length===9&&nineIds.every(id=>positive(id)&&!originalIds.includes(id)),'Неверный список для сверки.');
+ const direct=new Map(),forms=new Map();
+ let directError='',feedError='',feed;
+ notify('Запрашиваем 9 записей по номерам…');
+ try{
+   const arr=items(await call('wall.getById',{posts:nineRequest}));
+   check(Array.isArray(arr)&&arr.every(p=>p?.owner_id===-CLIENT&&nineIds.includes(p.id))&&new Set(arr.map(p=>p.id)).size===arr.length,'Некорректный ответ по номерам.');
+   for(const p of arr)direct.set(p.id,p);
+ }catch(e){if(!(e instanceof ReadError))throw e;directError=e.message}
+ try{
+   feed=await scan(async(method,params)=>{
+     check(method==='wall.get','Допускается только чтение ленты.');
+     const page=await call(method,params);
+     if(Array.isArray(page?.items))for(const p of page.items){
+       const w=formOnly(p,except);
+       if(w)forms.set(p.id,w.toLowerCase());
+     }
+     return page;
+   },except,msg=>notify(msg.split(' Подходят ')[0]+' Сверяем 9 номеров и формы слов.'),new Set(nineIds));
+ }catch(e){if(!(e instanceof Halt)||e instanceof Stopped)throw e;feedError=e.message;forms.clear()}
+ const visible=p=>!!p&&!p.is_deleted&&p.post_type==='post'&&positive(p.date)&&typeof p.text==='string';
+ async function describe(p){
+   if(!p)return 'нет в ответе';
+   if(p.is_deleted===1||p.is_deleted===true)return 'вк пометил запись удалённой';
+   if(!visible(p))return 'неполные данные или другой тип записи';
+   const same=await fingerprint(p)===archiveNine[p.id];
+   const state=reasonFor(p,except,visible(feed?.observed.get(p.id)));
+   return ['доступна',same?'совпадает с архивом':'текст или дата отличаются',p.postponed_id?'есть отметка отложенной публикации':'',state].filter(Boolean).join(', ');
+ }
+ let found=0,both=0;
+ const lines=[];
+ for(const id of nineIds){
+   const a=feed?.observed.get(id),b=direct.get(id);
+   if(visible(a)||visible(b))found++;
+   if(visible(a)&&visible(b)&&a.date===b.date&&a.text===b.text&&await fingerprint(a)===archiveNine[id])both++;
+   lines.push('№ '+id+' | лента — '+(feedError||await describe(a))+' | по номеру — '+(directError||await describe(b)));
+ }
+ const summary=[directError||feedError?'Проверка неполная.':'Сверка завершена.',
+   'Доступно хотя бы в одном ответе '+found+' из 9. В обоих ответах совпало с архивом '+both+' из 9.',
+   feed?'Проверено публикаций в ленте '+feed.total+'. Только по другим формам слов найдено ещё '+forms.size+'.':'Лента не проверена. Подсчёт форм слов недоступен.'].join('\n');
+ return {summary,detail:['вк · версия 1.10 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
+   'Отсутствие в ответе не подтверждает удаление. Проверка не меняет список из 109 записей.',...lines,
+   'Другие формы слов в ленте с учётом исключений. Только для просмотра.',...[...forms].map(([id,w])=>'№ '+id+' · '+w)].join('\n')};
+}
 class ReadError extends Halt {}
 class Stopped extends Halt {}
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={diagnostics,scan,originalIds,difference,cases,ReadError,match};return;
+ module.exports={diagnostics,scan,originalIds,difference,cases,ReadError,match,formOnly,nineIds};return;
 }
 async function group(call,g){
  const r=await call('groups.getById',{group_ids:String(g),fields:'is_admin,admin_level'});
@@ -224,6 +292,7 @@ const el=id=>document.getElementById('wp'+id),bridge=window.vkBridge;
 const journalKey=id=>'vk:dec:wall:'+CLIENT+':'+id;
 const show=s=>{el('Status').textContent=s;el('Progress').textContent=records.length?s:''};
 let inFlight=0;
+let nineMode=false;
 let busy=false,stop=false,next=0,report='',records=[],total=0,except=new Set(),pending=null,checkedAt=0,failed=false;
 const done=new Set(),omitted=new Set();
 const selected=()=>records.filter(r=>!done.has(r.id)&&!omitted.has(r.id));
@@ -231,7 +300,7 @@ function guard(){if(stop)throw new Stopped('Остановлено.')}
 function proof(){return pending?.rest?String(pending.queue.length):String(pending?.queue[0].id)}
 function refresh(){
  const hold=busy||!!pending, n=selected().length;
- el('Scan').disabled=el('Skip').disabled=hold;
+ el('Nine').disabled=el('Scan').disabled=el('Skip').disabled=hold;
  el('Stop').disabled=!busy||stop;
  el('Halt').hidden=!busy||stop;
  el('Save').disabled=hold||!report;
@@ -264,6 +333,7 @@ function render(){
  el('Plan').replaceChildren(frag);
 }
 function clearPlan(){
+ nineMode=false;el('Title').textContent='Отчёт по всем 109 записям';el('Detail').open=false;
  records=[];omitted.clear();done.clear();checkedAt=0;pending=null;failed=false;report='';
  el('Plan').replaceChildren();el('Detail').hidden=true;el('Audit').textContent='';el('Proof').value='';
 }
@@ -275,7 +345,8 @@ function session(token,manage,confirmed){
    const role=manage&&method==='groups.getById'&&params.group_ids===String(CLIENT);
    const id=params.post_id;
    const write=manage&&method==='wall.delete'&&params.owner_id===-CLIENT&&originalIds.includes(id)&&permits.has(id);
-   check(feed||direct||role||write,'Запрос запрещён.');
+   const auditOnly=!manage&&!confirmed.length&&(feed||method==='wall.getById'&&params.posts===nineRequest);
+   check(nineMode?auditOnly:feed||direct||role||write,'Запрос запрещён.');
    guard();await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));guard();
    if(write){
      check(permits.delete(id)&&!omitted.has(id)&&!done.has(id)&&!except.has(id),'Номер не подтверждён.');
@@ -345,6 +416,17 @@ async function inspect(call,queue){
 el('Stop').onclick=()=>{if(busy){stop=true;refresh();show('Останавливаем…')}};
 el('Halt').onclick=el('Stop').onclick;
 el('Skip').oninput=()=>{if(!busy&&!pending){clearPlan();refresh();show('Исключения изменены. Проверьте стену заново.')}};
+el('Nine').onclick=async e=>{
+ if(!e.isTrusted||busy||pending)return;
+ clearPlan();nineMode=true;
+ el('Title').textContent='Сверка 9 записей и других форм слов';
+ await run(false,[],async call=>{
+   check(window.crypto?.subtle,'Проверка архива недоступна. Обновите страницу.');
+   const result=await inspectNine(call,excludes(window.LIST,el('Skip').value),show);
+   guard();report=result.detail;el('Audit').textContent=report;el('Detail').hidden=false;el('Detail').open=true;
+   show(result.summary);
+ });
+};
 el('Scan').onclick=async e=>{
  if(!e.isTrusted||busy||pending)return;
  clearPlan();
@@ -417,7 +499,7 @@ function download(name,content,type){
  a.href=URL.createObjectURL(new Blob([content],{type:type+';charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-el('Save').onclick=()=>{if(report&&!busy&&!pending)download('VK-audit-109.txt','\ufeff'+report,'text/plain')};
+el('Save').onclick=()=>{if(report&&!busy&&!pending)download(nineMode?'VK-audit-9.txt':'VK-audit-109.txt','\ufeff'+report,'text/plain')};
 el('Export').onclick=()=>{if(!busy&&!pending&&selected().length)download('VK-plan-'+new Date().toISOString().slice(0,10)+'.html',html(selected(),total),'text/html')};
 if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
  show('Откройте приложение № '+APP+' внутри вк.');return;
