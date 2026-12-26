@@ -19,14 +19,15 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 #wallPilot{padding:16px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--card,rgba(127,127,127,.05))}
 #wallPilot h2{font-size:18px;margin:6px 0}#wallPilot p{margin:8px 0 12px}
 #wallPilot small{color:var(--muted);font-weight:600}#wallPilot button{margin:4px 4px 4px 0}
-#wallPilot .red{background:#b6293d}#wallPilot details{margin:12px 0}
+#wallPilot .red{background:#ac2235}#wallPilot button:disabled{opacity:.5;cursor:default}#wallPilot .wpInput{margin:6px 0}#wpPlan{white-space:pre-wrap}#wpQuestion{overflow-wrap:anywhere;white-space:pre-wrap}#wpConfirm{margin:10px 0}#wpLog{white-space:pre-wrap;overflow-wrap:anywhere}#wallPilot [hidden]{display:none}#wallPilot details{margin:12px 0}
 #wpReview{color:var(--accent)}#wpConfirm{padding:10px;border:1px solid var(--bad,#b6293d);border-radius:8px}#wpStatus{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Сверка записей · версия 1.8 · только чтение</small>
+<small>Сверка записей · версия 1.9</small>
 <h2>МногоПутешественники · № 166540421</h2>
 <p>Сравним 109 записей из исходного списка с лентой сообщества и проверим каждую по номеру. Отдельно покажем результат по 41 ранее пропущенной записи. Посты с отметкой об отложенной публикации учтём только при совпадении номера, даты и текста в ленте с исходным списком.</p>
+<label for="wpSkip">Дополнительные номера для сохранения через запятую</label><input id="wpSkip" class="wpInput" autocomplete="off" placeholder="Можно оставить пустым">
 <button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
 <button type="button" id="wpStop" class="sec" disabled>Стоп</button>
 <div id="wpStatus" role="status" aria-live="polite">Подключение к вк…</div>
@@ -34,8 +35,33 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 <p class="muted">В отчёте только номера и результаты сверки. Если скачивание недоступно, скопируйте отчёт из раздела ниже.</p>
 <details id="wpDetail" hidden><summary>Отчёт по всем 109 записям</summary>
 <div id="wpAudit" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;user-select:text"></div></details>
+<section id="wpActions" hidden>
+<h2>Выбор записей</h2>
+<p>Снимите отметки с записей, которые нужно сохранить. В списке от 25 декабря проверяем только публикации до 1 октября 2026 года, 00:00 по Москве. Закрепы и исключения защищены.</p>
+<div id="wpCount" role="status"></div>
+<div id="wpPlan"></div>
+<button type="button" class="sec" id="wpExport" disabled>Сохранить выбранные записи HTML</button>
+<button type="button" id="wpCheck" disabled>Проверить права и список без удаления</button>
+<div id="wpProgress" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+<button type="button" class="sec" id="wpHalt" hidden>Остановить обработку</button>
+<p>Сначала проверьте список и сохраните резервную копию. Удаление поста затронет и обсуждение. Восстановление не гарантировано. Отдельно фотографии не удаляются.</p>
+<button type="button" id="wpFirst" class="sec" disabled>Посмотреть первую запись</button>
+<button type="button" id="wpRest" class="sec" disabled>Проверить оставшиеся записи</button>
+<div id="wpConfirm" hidden>
+<a id="wpReview" target="_blank" rel="noreferrer"></a>
+<p id="wpQuestion"></p>
+<label for="wpProof" id="wpPrompt"></label>
+<input type="text" inputmode="numeric" id="wpProof" class="wpInput" autocomplete="off">
+<button type="button" class="sec" id="wpNo">Отмена</button>
+<button type="button" class="red" id="wpYes" disabled>Подтверждаю удаление</button>
+</div>
+</section>
+<div id="wpLog" role="status"></div>
+<details><summary>Что защищено</summary>
+<p>Сохраняются закрепы, репосты, рекламные записи, защищённые номера, публикации со словами и хештегами из списка исключений. Если номер, дата или текст не совпадают с исходным списком либо изменилась запись, удаление блокируется.</p></details>
+
 </section>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=18"></script></body></html>
+<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=19"></script></body></html>
