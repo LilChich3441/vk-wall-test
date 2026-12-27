@@ -24,9 +24,9 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 #wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
 </style>
-<small>Сверка записей · версия 1.12</small>
+<small>Сверка записей · версия 1.13</small>
 <h2>МногоПутешественники · № 166540421</h2>
-<p><b>Согласовано к удалению — 191 · сохранить — 18</b></p><p>Проверим все 209 записей по ленте, номеру и сохранённой копии. Пять согласованных постов о мероприятиях входят в список к удалению. При расхождениях покажем записи отдельно.</p>
+<p><b>К удалению 191 · сохранить 18</b></p><p>Проверим все 209 записей по ленте, номеру и сохранённой копии. Пять согласованных постов о мероприятиях входят в список к удалению. При расхождениях покажем записи отдельно.</p>
 <details><summary>Какие 18 постов сохраняем</summary><p id="wpKeep" style="white-space:pre-wrap;overflow-wrap:anywhere"></p></details>
 <label for="wpSkip">Дополнительные номера для сохранения через запятую</label><input id="wpSkip" class="wpInput" autocomplete="off" placeholder="18 согласованных исключений уже учтены">
 <button id="wpAll" type="button" disabled>Сверить 209 постов без удаления</button>
@@ -41,8 +41,28 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 <div id="wpStatus" role="status" aria-live="polite">Подключение к вк…</div>
 <button id="wpSave" type="button" disabled>Сохранить отчёт TXT</button>
 <p class="muted" id="wpHint">Итоговый отчёт содержит тексты записей. Файл сохраняется на вашем устройстве.</p>
+<section id="wpActions" hidden>
+<h2>Удаление согласованных постов</h2>
+<p id="wpCount"></p>
+<button type="button" class="sec" id="wpCheck" disabled>Проверить права и список без удаления</button>
+<div id="wpConfirm" hidden>
+<a id="wpReview" target="_blank" rel="noreferrer"></a>
+<p id="wpQuestion"></p>
+<label for="wpProof" id="wpPrompt"></label>
+<input id="wpProof" class="wpInput" inputmode="numeric" autocomplete="off">
+<button type="button" class="sec" id="wpNo">Отмена</button>
+<button type="button" class="red" id="wpYes" disabled>Подтвердить удаление</button>
+</div>
+</section>
+<div id="wpLog" role="status" style="max-height:210px;overflow:auto"></div>
+<button id="wpReceipt" type="button" class="sec" hidden disabled>Сохранить журнал TXT</button>
+
 <details id="wpDetail" hidden><summary id="wpTitle">Решение по каждому посту</summary>
 <div id="wpAudit" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;user-select:text"></div></details>
+<details><summary>Служебный тест в закрытой группе № 243347949</summary>
+<p>Только для администратора тестовой группы. Будут созданы 10 записей. Из них 6 удалятся автоматически, а 4 останутся для сверки. Старые посты не затрагиваются.</p>
+<button type="button" class="sec" id="wpLab" disabled>Запустить тест в группе № 243347949</button>
+</details>
 <details><summary>Что защищено</summary>
 <p>Сохраняются 18 согласованных постов, закрепы, репосты, рекламные записи, защищённые номера, публикации со словами и хештегами из списка исключений. Если номер, дата или текст не совпадают с исходным списком либо изменилась запись, пост не попадает в итоговый список.</p></details>
 
@@ -50,4 +70,4 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
 <script src="list.js"></script>
 <script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=112"></script></body></html>
+<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=113"></script></body></html>
