@@ -211,7 +211,7 @@ async function diagnostics(call,except,valid,notify){
    'В обоих ответах совпало '+both+' из 109.',
    'Из 41 ранее пропущенной записи',...[...totals].map(([key,n])=>n+' · '+key)].join('\n');
  const lines=flag=>report.filter(x=>difference.has(x.id)===flag).map(x=>'№ '+x.id+' | лента · '+x.left+' | по номеру · '+x.right);
- const detail=['вк · версия 1.14 · группа 166540421 · '+new Date().toISOString(),
+ const detail=['вк · версия 1.15 · группа 166540421 · '+new Date().toISOString(),
  feed?'В ленте '+feed.total+' записей. По фильтру найдено '+feed.plan.length+'.':'Сбой чтения ленты. '+feedError,
  summary,'Отсутствие в ответе не подтверждает удаление.','', '41 ранее пропущенная запись',...lines(true),'','68 общих записей',...lines(false)].join('\n');
  const partial=!!feedError||!!errors.size;
@@ -287,7 +287,7 @@ async function inspectNine(call,except,notify){
  const summary=[directError||feedError?'Проверка неполная.':'Сверка завершена.',
    'Доступно хотя бы в одном ответе '+found+' из 9. В обоих ответах совпало с архивом '+both+' из 9.',
    feed?'Проверено публикаций в ленте '+feed.total+'. Только по другим формам слов найдено ещё '+forms.size+'.':'Лента не проверена. Подсчёт форм слов недоступен.'].join('\n');
- return {summary,detail:['вк · версия 1.14 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
+ return {summary,detail:['вк · версия 1.15 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
    'Отсутствие в ответе не подтверждает удаление. Проверка не меняет список из 109 записей.',...lines,
    'Другие формы слов в ленте с учётом исключений. Только для просмотра.',...[...forms].map(([id,w])=>'№ '+id+' · '+w)].join('\n')};
 }
@@ -445,7 +445,8 @@ function reviewReason(p,except,published){
  if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except,published,pattern))return 'чужое фото или неполные данные вложений';
  return '';
 }
-async function inspectAll(call,except,notify){
+const absent=s=>s==='вк пометил запись удалённой'||s==='нет в ответе';
+async function inspectAll(call,except,notify,completed=[]){
  check(reviewIds.length===209&&new Set(reviewIds).size===209&&reviewIds.every(id=>positive(id)&&!nineIds.includes(id)),'Неверный состав списка.');
  const direct=new Map(),errors=new Map(),track=new Set(reviewIds);
  let feed,feedError='';
@@ -495,22 +496,26 @@ async function inspectAll(call,except,notify){
    const current=!!(same&&!left&&!right);
    const row={...finalDecision(id,except,ok,denied),id,source:ref?'склонения':'исходный',word,previous:ref?.[0]||null,current,ok,historical,
      left,right,denied,reasons,feed:snap(a),direct:same?'совпадает с лентой':snap(b)};
+   if(completed.includes(id)&&expected.includes(id)&&absent(left)&&absent(right)){
+     row.decision='done';row.note='Отсутствует в обоих ответах, удаление подтверждено журналом';
+   }
    result.push(row);
-   const label={plan:'К удалению',keep:'Сохранить',check:'Перепроверить'}[row.decision];
+   const label={done:'Удалено ранее',plan:'К удалению',keep:'Сохранить',check:'Перепроверить'}[row.decision];
    lines.push('№ '+id+' · '+label+' · '+row.note+' · '+(word||'—')+(reasons.length?' · '+reasons.join('. '):''));
  }
  const n=fn=>result.filter(fn).length;
- const gaps=reviewIds.filter(id=>!direct.has(id)||!feed?.observed.has(id));
+ const gaps=result.filter(r=>r.decision!=='done'&&(!direct.has(r.id)||!feed?.observed.has(r.id))).map(r=>r.id);
  const issue=n(r=>r.decision==='check');
  const changedKeep=n(r=>r.decision==='keep'&&(r.historical!=='совпадает'||r.direct!=='совпадает с лентой'));
  const summary=[feedError||errors.size||gaps.length||issue||changedKeep?'Сверка неполная.':'Сверка завершена.',
    'К удалению по результатам проверки · '+n(r=>r.decision==='plan')+' из 191. Сохранить · '+n(r=>r.decision==='keep')+'. Перепроверить · '+issue+'.',
+   ...(completed.length?['Подтверждено ранее по журналу · '+n(r=>r.decision==='done')+'.']:[]),
    'Из исходных 109 в списке · '+n(r=>r.decision==='plan'&&r.source==='исходный')+'. Из 100 со склонениями · '+n(r=>r.decision==='plan'&&r.source==='склонения')+'.',
    feed?'Прочитано публикаций в ленте '+feed.total+'.':'Лента недоступна. '+feedError,
-   'Лента, ответ по номеру и сохранённый текст совпали, фильтры пройдены · '+n(r=>r.ok)+' из 209.',
+   'Лента, ответ по номеру и сохранённый текст совпали, фильтры пройдены · '+n(r=>r.ok)+' из '+(209-n(r=>r.decision==='done'))+'.',
    ...(changedKeep?['Среди защищённых записей есть расхождения · '+changedKeep+'. Они остаются в исключениях.']:[]),
    ...(gaps.length?['Не получены в одном или обоих ответах · '+gaps.length+'. Номера '+gaps.slice(0,12).join(', ')+(gaps.length>12?'…':'.')]:[])].join('\n');
- const detail=['вк · версия 1.14 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
+ const detail=['вк · версия 1.15 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
  return {rows:result,direct,completeFeed:!!feed&&!feedError,summary,detail,report:detail+'\nДанные для сверки · одна запись JSON на строку\n'+result.map(r=>JSON.stringify(r)).join('\n')};
 }
 class UnstableFeed extends Halt {}
@@ -546,7 +551,7 @@ function session(token,mode){
    const direct=method==='wall.getById'&&(mode==='All'?reviewQueries.includes(params.posts):
       mode==='Nine'?params.posts===nineRequest:params.posts.split(',').every(x=>originalIds.some(id=>x==='-'+CLIENT+'_'+id)));
    check(feed||direct,'Разрешена только сверка стены.');
-   guard();await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));guard();
+   guard();await new Promise(r=>setTimeout(r,Math.min(1700,Math.max(0,next-Date.now()))));guard();
    next=Date.now()+550;
    try{
      const r=await timed(bridge.send('VKWebAppCallAPIMethod',{method,params:{...params,v:'5.199',access_token:token}}),25000);
@@ -554,6 +559,13 @@ function session(token,mode){
      guard();return r.response;
    }catch(e){guard();throw e instanceof Halt?e:new ReadError('Ошибка '+method+'.'+code(e))}
  };
+}
+function displayReport(result,mode){
+   filename=mode==='All'?'VK-final-209.txt':mode==='Nine'?'VK-audit-9.txt':'VK-audit-109.txt';
+   report=mode==='All'?result.report:result.detail;
+   el('Hint').textContent=mode==='All'?'В файле будут решения и полные тексты записей.':'Архивная проверка содержит только номера и результаты сверки.';
+   el('Title').textContent=mode==='All'?'Решение по каждому посту':'Архивная проверка';
+   el('Audit').textContent=result.detail;el('Detail').hidden=false;el('Detail').open=true;
 }
 async function run(e,mode){
  if(!e.isTrusted||busy)return;
@@ -570,11 +582,7 @@ async function run(e,mode){
    const call=session(auth.access_token,mode);
    const result=mode==='All'?await inspectAll(call,except,show):mode==='Nine'?await inspectNine(call,except,show):await diagnostics(call,except,approved,show);
    guard();check(input===el('Skip').value,'Исключения изменились. Повторите проверку.');
-   filename=mode==='All'?'VK-final-209.txt':mode==='Nine'?'VK-audit-9.txt':'VK-audit-109.txt';
-   report=mode==='All'?result.report:result.detail;
-   el('Hint').textContent=mode==='All'?'В файле будут решения и полные тексты записей.':'Архивная проверка содержит только номера и результаты сверки.';
-   el('Title').textContent=mode==='All'?'Решение по каждому посту':'Архивная проверка';
-   el('Audit').textContent=result.detail;el('Detail').hidden=false;el('Detail').open=true;
+   displayReport(result,mode);
    let extra='';
    if(mode==='All'){
      try{await validateIds();guard();extra=prepareClient(result,except,input)}
@@ -636,14 +644,13 @@ function note(s){
 el('Receipt').onclick=()=>{
  if(busy||!progress.length)return;
  const a=document.createElement('a');
- a.download='VK-journal-114.txt';
+ a.download='VK-journal-115.txt';
  a.href=URL.createObjectURL(new Blob(['\ufeff'+progress.join('\r\n')],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 function prepareClient(result,except,input){
  clearActions();
  const pending=[],done=[],unresolved=[];
- const absent=s=>s==='вк пометил запись удалённой'||s==='нет в ответе';
  if(!result.completeFeed)return 'Не удалось прочитать стену полностью. Удаление недоступно.';
  for(const r of result.rows){
    const status=journal(CLIENT,r.id);
@@ -666,10 +673,6 @@ function prepareClient(result,except,input){
    '. Защищено дополнительно '+(191-pending.length-done.length)+'.';
  el('Actions').hidden=false;
  return done.length?'В отчёте отсутствуют уже удалённые записи. Подтверждено по журналу '+done.length+'. Повторно запросы не отправляются.':'Сначала можно удалить только один пост.';
-}
-function currentPlan(p){
- check(plan===p&&p.input===el('Skip').value,'Исключения изменились. Повторите сверку.');
- check(Date.now()-p.created<ttl,'Сверка устарела. Проверьте стену заново.');
 }
 function writable(r,except){
  return expected.includes(r.id)&&!permanent.includes(r.id)&&!except.has(r.id)&&
@@ -698,7 +701,7 @@ async function managed(group,task){
  const auth=await timed(bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall,groups'}),90000);
  guard();check(auth?.access_token,'Доступ вк не подтверждён.');
  async function invoke(method,params,before){
-   guard();await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));guard();
+   guard();await new Promise(r=>setTimeout(r,Math.min(1700,Math.max(0,next-Date.now()))));guard();
    next=Date.now()+(method==='wall.post'?1700:550);
    if(before)before();
    try{
@@ -740,6 +743,8 @@ async function managed(group,task){
    journal(group,id,'ok');inFlight='';
  }
  const api={role,read,erase};
+ if(group===CLIENT)api.rescan=(except,done)=>inspectAll(session(auth.access_token,'All'),except,
+   s=>show('Автоматическая сверка без удаления. '+s),done);
  if(group===LAB){
    api.feed=async()=>items(await invoke('wall.get',{owner_id:-LAB,filter:'owner',offset:0,count:100}));
    api.create=async(message,guid)=>{
@@ -759,8 +764,62 @@ async function managed(group,task){
    });
  }else await runLocked();
 }
+// Expiry invalidates a confirmation, not the selection. No background polling.
+class ExpiredPlan extends Halt {}
+function currentPlan(p){
+ guard();
+ check(plan===p&&p.input===el('Skip').value,'Исключения изменились. Повторите сверку.');
+}
+function expiredSince(start){
+ const elapsed=Date.now()-start;
+ return !Number.isFinite(elapsed)||elapsed<0||elapsed>=ttl;
+}
+function requireFresh(p){
+ currentPlan(p);
+ if(expiredSince(p.created))throw new ExpiredPlan('Требуется повторная сверка.');
+}
+async function renewPlan(api,p){
+ currentPlan(p);
+ question=null;el('Proof').value='';el('Confirm').hidden=true;
+ report='';el('Audit').textContent='';el('Detail').hidden=true;refresh();
+ const started=Date.now();
+ note('Автоматическая сверка · '+new Date().toISOString()+'. Обновляем ленту и 209 записей без удаления.');
+ await validateIds();currentPlan(p);
+ const result=await api.rescan(p.except,p.done);
+ currentPlan(p);
+ displayReport(result,'All');
+ check(result.completeFeed,'Лента получена не полностью. Удаление заблокировано.');
+ const targets=new Map(p.pending.map(r=>[r.id,r]));
+ const done=new Set(p.done);
+ check(targets.size===p.pending.length&&done.size===p.done.length&&result.rows.length===reviewIds.length,
+   'Состав списка изменился. Удаление заблокировано.');
+ for(const row of result.rows){
+   currentPlan(p);
+   const id=row.id,status=journal(CLIENT,id),r=targets.get(id);
+   if(done.has(id)){
+     check(!r&&status==='ok'&&row.decision==='done','Пост № '+id+'. Состояние на стене не совпадает с журналом.');
+   }else if(r){
+     check(status===null,'Для № '+id+' уже был запрос. Проверьте журнал.');
+     check(row.ok&&row.decision==='plan','Пост № '+id+'. '+(row.reasons.join('. ')||row.note)+'. Удаление заблокировано.');
+     // Never replace an approved snapshot with a new one to resolve a mismatch.
+     await checkClient(result.direct.get(id),r,p.except);
+     targets.delete(id);
+   }else{
+     check(status===null&&row.decision==='keep'&&(p.except.has(id)||permanent.includes(id))&&
+       row.direct==='совпадает с лентой'&&row.historical==='совпадает',
+       'Проверьте защищённую запись № '+id+'. Список не обновлён.');
+   }
+ }
+ check(!targets.size&&result.rows.filter(r=>r.decision==='done').length===done.size,'Не все записи подтверждены.');
+ await api.role();currentPlan(p);await validateIds();currentPlan(p);
+ check(!expiredSince(started),'За время обновления прошло 15 минут. Операция остановлена. Запустите сверку снова.');
+ p.created=Date.now();
+ note('Автоматическая сверка завершена. Проверено 209 записей. В списке '+p.pending.length+
+      '. Ранее удалено по журналу '+p.done.length+'. Защищено '+(209-p.pending.length-p.done.length)+'.');
+}
 async function inspectClient(api,p){
  currentPlan(p);await validateIds();
+ if(expiredSince(p.created)){await renewPlan(api,p);return true}
  for(let i=0;i<p.pending.length;i+=20){
    const part=p.pending.slice(i,i+20);
    const arr=await api.read(part.map(r=>r.id));
@@ -770,10 +829,19 @@ async function inspectClient(api,p){
      check(journal(CLIENT,r.id)===null,'Запрос для № '+r.id+' уже зарегистрирован.');
      await checkClient(arr.find(x=>x.id===r.id),r,p.except);
    }
-   guard();show('Повторно проверено '+(i+part.length)+' из '+p.pending.length+'.');
+   currentPlan(p);show('Повторно проверено '+(i+part.length)+' из '+p.pending.length+'.');
+   if(expiredSince(p.created)){await renewPlan(api,p);return true}
  }
- currentPlan(p);
+ return false;
 }
+function requestFreshConfirmation(p){
+ currentPlan(p);
+ el('Count').textContent='Осталось '+p.pending.length+'. Подтверждено по журналу '+p.done.length+'.';
+ askClient(p);
+ const message='Список обновлён. Предыдущее подтверждение сброшено. Проверьте список и подтвердите заново.';
+ note(message);show(message);
+}
+
 function askClient(p){
  const first=p.pending[0],batch=p.done.length>0;
  const queue=batch?p.pending.slice():[first];
@@ -802,7 +870,7 @@ async function operate(group,fn){
 el('Check').onclick=async e=>{
  if(!e.isTrusted||busy||question||!plan)return;
  const p=plan;
- note('Версия 1.14 · Группа № '+CLIENT+' · '+new Date().toISOString()+'. Проверка прав и списка без удаления.');
+ note('Версия 1.15 · Группа № '+CLIENT+' · '+new Date().toISOString()+'. Проверка прав и списка без удаления.');
  await operate(CLIENT,async api=>{
    await inspectClient(api,p);
    note('Права подтверждены. Проверено записей '+p.pending.length+'. Запросы на удаление не отправлялись.');
@@ -817,16 +885,23 @@ el('Yes').onclick=async e=>{
  note('Повторная сверка до отправки запросов. Выбрано '+queue.length+'.');
  question=null;el('Proof').value='';el('Confirm').hidden=true;
  await operate(CLIENT,async api=>{
-   await inspectClient(api,p);
+   if(await inspectClient(api,p)){requestFreshConfirmation(p);return}
    note('Группа № '+CLIENT+' · '+new Date().toISOString()+'. Подтверждено к обработке '+queue.length+'.');
    const allowed=()=>queue.length===(p.done.length?p.pending.length:1)&&queue.every((r,i)=>p.pending[i]===r);
    check(allowed(),'Некорректная очередь.');
    for(const [i,r] of queue.entries()){
      guard();show('Пост № '+r.id+'. Обработано '+i+' из '+queue.length+'.');
-     await api.erase(r,(post,ref)=>checkClient(post,ref,p.except),()=>{
-       check(p===plan&&p.input===el('Skip').value,'Список изменился.');
-       return allowed()&&writable(r,p.except);
-     });
+     try{
+       await api.erase(r,(post,ref)=>checkClient(post,ref,p.except),()=>{
+         requireFresh(p);
+         return allowed()&&writable(r,p.except);
+       });
+     }catch(e){
+       // Only the pre-send guard may interrupt this way. Never replay a sent request.
+       if(!(e instanceof ExpiredPlan)||inFlight)throw e;
+       p.done.push(...queue.slice(0,i).map(x=>x.id));p.pending.splice(0,i);
+       await renewPlan(api,p);requestFreshConfirmation(p);return;
+     }
      note('Удаление № '+r.id+' подтверждено вк.');
    }
    p.done.push(...queue.map(r=>r.id));p.pending.splice(0,queue.length);
@@ -903,7 +978,7 @@ if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(lo
  show('Откройте приложение № '+APP+' внутри вк.');return;
 }
 try{
- check(el('Keep')&&el('Actions')&&el('Lab'),'Обновите страницу для загрузки версии 1.14.');
+ check(el('Keep')&&el('Actions')&&el('Lab'),'Обновите страницу для загрузки версии 1.15.');
  validatePlan(window.LIST);
  el('Keep').textContent=decisions.filter(d=>d.keep).map(d=>d.label+' · '+d.ids.join(', ')).join('\n');
  refresh();show('Сверка не меняет стену. Для удаления нужны отдельная проверка прав и подтверждение.');
