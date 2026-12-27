@@ -17,8 +17,13 @@ function match(text,pattern=hits){
  if(kept.test(s)||hash.test(s)||(/(?:благотворительн|бесплатн)/iu.test(s)&&/запис/iu.test(s)))return '';
  return pattern.exec(s)?.[1]||'';
 }
+// This field may be omitted. When present it must be a positive, typed flag.
+// The separate community role check still runs before each confirmed operation.
+function deleteDenied(p){
+ return p!=null&&Object.prototype.hasOwnProperty.call(p,'can_delete')&&p.can_delete!==true&&p.can_delete!==1;
+}
 function candidate(p,except){
- if(p?.can_delete===0||p?.can_delete===false)return '';
+ if(deleteDenied(p))return '';
  return previewMatch(p,except);
 }
 function previewMatch(p,except,published=false,pattern=hits){
@@ -116,7 +121,7 @@ function reasonFor(p,except,published){
  if(Array.isArray(p.attachments)&&p.attachments.some(a=>a?.type==='photo'&&a.photo?.owner_id!=null&&a.photo.owner_id!==p.owner_id))return 'Фото другого владельца';
  if(p.postponed_id&&!published)return 'Публикация из исходного списка не подтверждена в ленте';
  if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except,published))return 'Не удалось проверить вложения';
- if(p.can_delete===0||p.can_delete===false)return 'Только просмотр по правам аккаунта';
+ if(deleteDenied(p))return 'Только просмотр по правам аккаунта';
  return '';
 }
 async function scan(call,except,notify,track=new Set(),valid=async()=>false){
@@ -140,7 +145,7 @@ async function scan(call,except,notify,track=new Set(),valid=async()=>false){
      const published=!!p.postponed_id&&track.has(p.id)&&originalIds.includes(p.id)&&
        p.post_type==='post'&&p.date<CUT&&typeof p.text==='string'&&await valid(p);
      const word=previewMatch(verified,except,published);
-     if(word)plan.push({id:p.id,text:p.text,date:p.date,word,snapshot:stamp(verified),blocked:p.can_delete===false||p.can_delete===0});
+     if(word)plan.push({id:p.id,text:p.text,date:p.date,word,snapshot:stamp(verified),blocked:deleteDenied(p)});
    }
    offset+=r.items.length;notify('Прочитано '+offset+' из '+total+'. Подходят '+plan.length+'. Изменений нет.');
  }while(offset<total);
@@ -211,7 +216,7 @@ async function diagnostics(call,except,valid,notify){
    'В обоих ответах совпало '+both+' из 109.',
    'Из 41 ранее пропущенной записи',...[...totals].map(([key,n])=>n+' · '+key)].join('\n');
  const lines=flag=>report.filter(x=>difference.has(x.id)===flag).map(x=>'№ '+x.id+' | лента · '+x.left+' | по номеру · '+x.right);
- const detail=['вк · версия 1.15 · группа 166540421 · '+new Date().toISOString(),
+ const detail=['вк · версия 1.15.1 · группа 166540421 · '+new Date().toISOString(),
  feed?'В ленте '+feed.total+' записей. По фильтру найдено '+feed.plan.length+'.':'Сбой чтения ленты. '+feedError,
  summary,'Отсутствие в ответе не подтверждает удаление.','', '41 ранее пропущенная запись',...lines(true),'','68 общих записей',...lines(false)].join('\n');
  const partial=!!feedError||!!errors.size;
@@ -287,7 +292,7 @@ async function inspectNine(call,except,notify){
  const summary=[directError||feedError?'Проверка неполная.':'Сверка завершена.',
    'Доступно хотя бы в одном ответе '+found+' из 9. В обоих ответах совпало с архивом '+both+' из 9.',
    feed?'Проверено публикаций в ленте '+feed.total+'. Только по другим формам слов найдено ещё '+forms.size+'.':'Лента не проверена. Подсчёт форм слов недоступен.'].join('\n');
- return {summary,detail:['вк · версия 1.15 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
+ return {summary,detail:['вк · версия 1.15.1 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
    'Отсутствие в ответе не подтверждает удаление. Проверка не меняет список из 109 записей.',...lines,
    'Другие формы слов в ленте с учётом исключений. Только для просмотра.',...[...forms].map(([id,w])=>'№ '+id+' · '+w)].join('\n')};
 }
@@ -491,7 +496,7 @@ async function inspectAll(call,except,notify,completed=[]){
    if(complete(a)&&complete(b)&&!same)reasons.push('ответы вк различаются');
    if(ref&&word!==ref[0])reasons.push('другое совпадение, ожидалось «'+ref[0]+'»');
    if(historical!=='совпадает')reasons.push(historical);
-   const denied=[a,b].some(x=>x?.can_delete===0||x?.can_delete===false);
+   const denied=[a,b].some(deleteDenied);
    const ok=!reasons.length&&same;
    const current=!!(same&&!left&&!right);
    const row={...finalDecision(id,except,ok,denied),id,source:ref?'склонения':'исходный',word,previous:ref?.[0]||null,current,ok,historical,
@@ -515,7 +520,7 @@ async function inspectAll(call,except,notify,completed=[]){
    'Лента, ответ по номеру и сохранённый текст совпали, фильтры пройдены · '+n(r=>r.ok)+' из '+(209-n(r=>r.decision==='done'))+'.',
    ...(changedKeep?['Среди защищённых записей есть расхождения · '+changedKeep+'. Они остаются в исключениях.']:[]),
    ...(gaps.length?['Не получены в одном или обоих ответах · '+gaps.length+'. Номера '+gaps.slice(0,12).join(', ')+(gaps.length>12?'…':'.')]:[])].join('\n');
- const detail=['вк · версия 1.15 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
+ const detail=['вк · версия 1.15.1 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
  return {rows:result,direct,completeFeed:!!feed&&!feedError,summary,detail,report:detail+'\nДанные для сверки · одна запись JSON на строку\n'+result.map(r=>JSON.stringify(r)).join('\n')};
 }
 class UnstableFeed extends Halt {}
@@ -683,7 +688,7 @@ async function checkClient(p,r,except){
  const fail=reason=>{throw new Halt(prefix+reason+'. Обработка остановлена. Сохраните журнал TXT.')};
  if(!p||p.id!==r.id||p.owner_id!==-CLIENT)fail('Не совпадает стена или номер записи');
  if(!writable(r,except))fail('Номер не входит в подтверждённый список или защищён');
- if(p.can_delete===0||p.can_delete===false)fail('вк не подтвердил право удаления');
+ if(deleteDenied(p))fail('вк не подтвердил право удаления');
  const reason=reviewReason(p,except,true);
  if(reason)fail(reason);
  const change=comparePost(r.snapshot,capturePost(p));
@@ -870,7 +875,7 @@ async function operate(group,fn){
 el('Check').onclick=async e=>{
  if(!e.isTrusted||busy||question||!plan)return;
  const p=plan;
- note('Версия 1.15 · Группа № '+CLIENT+' · '+new Date().toISOString()+'. Проверка прав и списка без удаления.');
+ note('Версия 1.15.1 · Группа № '+CLIENT+' · '+new Date().toISOString()+'. Проверка прав и списка без удаления.');
  await operate(CLIENT,async api=>{
    await inspectClient(api,p);
    note('Права подтверждены. Проверено записей '+p.pending.length+'. Запросы на удаление не отправлялись.');
@@ -947,7 +952,7 @@ el('Lab').onclick=async e=>{
        check(x.owner_id===-LAB&&(x.from_id==null||x.from_id===-LAB)&&x.post_type==='post'&&
          typeof x.text==='string'&&normalize(x.text).trim()===r.text&&!x.is_deleted&&!x.is_pinned&&
          !x.copy_history&&!x.marked_as_ads&&!x.postponed_id&&!(x.attachments?.length)&&!x.comments?.count&&
-         x.can_delete!==0&&x.can_delete!==false,'Изменилась тестовая запись № '+r.id+'.');
+         !deleteDenied(x),'Изменилась тестовая запись № '+r.id+'.');
        const simulated={...x,from_id:-LAB,date:CUT-1};
        const found=previewMatch(simulated,manual,false,hits)||previewMatch(simulated,manual,false,inflections);
        check(!!found===(rows.indexOf(r)<6),'Разошлись правила отбора № '+r.id+'.');
@@ -978,7 +983,7 @@ if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(lo
  show('Откройте приложение № '+APP+' внутри вк.');return;
 }
 try{
- check(el('Keep')&&el('Actions')&&el('Lab'),'Обновите страницу для загрузки версии 1.15.');
+ check(el('Keep')&&el('Actions')&&el('Lab'),'Обновите страницу для загрузки версии 1.15.1.');
  validatePlan(window.LIST);
  el('Keep').textContent=decisions.filter(d=>d.keep).map(d=>d.label+' · '+d.ids.join(', ')).join('\n');
  refresh();show('Сверка не меняет стену. Для удаления нужны отдельная проверка прав и подтверждение.');
