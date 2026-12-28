@@ -63,20 +63,105 @@ function documentInfo(x){
     !Number.isSafeInteger(x.size)||x.size<0||!positive(x.date)||!positive(x.type))return null;
  return JSON.stringify([x.title,x.size,x.ext,x.date,x.type]);
 }
+// Compare only identified attachments. Never navigate to a media URL.
+// If a format has no dependable ID, require a complete ordered list or a literal link.
+// Per-type details distinguish a new target from a rotated preview or playback URL.
+const attachmentFields=new Map([
+ ['photo','text date width height album_id'],['posted_photo',''],['photos_list',''],
+ ['audio','artist title duration date file_size'],['audio_playlist','title description year'],
+ ['video','title description date duration platform'],['clip','title description date duration platform'],
+ ['video_playlist','title description'],['doc',''],['link','title description caption'],
+ ['graffiti','width height'],['note','title text date'],['app','name'],
+ ['poll','question created anonymous multiple end_date'],['page','group_id title edited source'],
+ ['album','title description created'],['market_album','title'],['market','title description sku external_id'],
+ ['event','text time address'],['donut_link','title text'],['article','title text author_id published_date'],
+ ['textlive','title text date'],['textpost','title text date'],['textpost_publish','title text date'],
+ ['situational_theme','name title text'],['group','text'],['sticker','sticker_id product_id'],
+ ['podcast','title artist duration date description']
+]);
+const specialID=new Set(['app','event','group','situational_theme']);
+const mediaFile=new Set(['audio','doc','graffiti','podcast']);
+const signedId=n=>Number.isSafeInteger(n)&&n!==0;
+const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const named=s=>typeof s==='string'&&s.trim().length>0;
+const scalar=v=>v==null||typeof v==='string'||typeof v==='boolean'||Number.isFinite(v);
+function attachmentInfo(type,x){
+ if(!attachmentFields.has(type))return null;
+ if(type==='photos_list'){
+   if(!Array.isArray(x)||!x.length||!x.every(s=>typeof s==='string'&&/^-?[1-9]\d*_[1-9]\d*$/.test(s)))return null;
+   return JSON.stringify(x);
+ }
+ if(!plain(x))return null;
+ if(type==='link'||type==='donut_link'){
+   if(!named(x.url))return null;
+ }else if(type==='sticker'){
+   if(!positive(x.sticker_id))return null;
+ }else if(type==='page'){
+   if(!positive(x.id)||!positive(x.group_id))return null;
+ }else if(specialID.has(type)){
+   if(!positive(x.id))return null;
+ }else if(!positive(x.id)||!signedId(x.owner_id))return null;
+ const fields=attachmentFields.get(type).split(' ').filter(Boolean);
+ const values=fields.map(k=>x[k]);
+ if(!values.every(scalar))return null;
+ if(type==='doc'){
+   const doc=documentInfo(x);if(!doc)return null;
+   values.push(doc);
+ }
+ if(type==='podcast'||type==='audio'){
+   if(!named(x.title)||!Number.isSafeInteger(x.duration)||x.duration<0)return null;
+ }
+ if(type==='poll'){
+   if(!named(x.question)||!Array.isArray(x.answers)||!x.answers.length||
+      !x.answers.every(a=>positive(a?.id)&&named(a.text))||
+      new Set(x.answers.map(a=>a.id)).size!==x.answers.length)return null;
+   values.push(x.answers.map(a=>[a.id,a.text]));
+ }
+ if(type==='market'){
+   if(x.price!=null&&(!plain(x.price)||!scalar(x.price.amount)||!scalar(x.price.currency?.id)))return null;
+   values.push(x.price?.amount,x.price?.currency?.id,x.price?.text);
+ }
+ if(type==='link'){
+   values.push(x.button?.action?.url,x.button?.url,x.photo?.owner_id,x.photo?.id);
+ }
+ return JSON.stringify(values);
+}
+function captureAttachment(a){
+ const type=a?.type;
+ if(!attachmentFields.has(type)||!Object.hasOwn(a,type))return {type:null,info:null};
+ const x=a[type];
+ return {type,owner:x?.owner_id,id:x?.id,url:x?.url,info:attachmentInfo(type,x)};
+}
 function capturePost(p){
  return {
    owner:p.owner_id,id:p.id,date:p.date,author:p.from_id,text:p.text,edited:p.edited,
    pinned:p.is_pinned,comments:p.comments?.count,type:p.post_type,
-   attachments:(p.attachments||[]).map(a=>{
-     const x=a[a.type];
-     return {type:a.type,owner:x?.owner_id,id:x?.id,url:x?.url,
-       doc:a.type==='doc'?documentInfo(x):null,
-       audio:a.type==='audio'?JSON.stringify([x?.artist,x?.title,x?.duration]):null};
-   })
+   attachments:(p.attachments||[]).map(captureAttachment)
  };
 }
 function attachmentLabel(type){
- return ({audio:'аудио',photo:'фото',video:'видео',doc:'документа',link:'ссылки'})[type]||'вложения';
+ return ({audio:'аудио',photo:'фото',video:'видео',doc:'документа',link:'ссылки',
+   podcast:'подкаста',graffiti:'граффити',poll:'опроса',sticker:'стикера'})[type]||'вложения '+type;
+}
+function compareAttachments(before,after){
+ if(before.length!==after.length)return {reason:'изменилось количество вложений'};
+ const refreshedTypes=new Set();
+ for(const [i,a] of before.entries()){
+   const b=after[i];
+   if(!a.type||!b.type)return {reason:'неизвестный тип вложения № '+(i+1)};
+   const label=attachmentLabel(a.type);
+   if(a.type!==b.type)return {reason:'изменился тип вложения № '+(i+1)};
+   if(a.owner!==b.owner)return {reason:'изменился владелец '+label};
+   if(a.id!==b.id)return {reason:'изменился номер '+label};
+   if(!a.info||!b.info)return {reason:'неполные данные для проверки '+label+' № '+(i+1)};
+   if(a.info!==b.info)return {reason:a.type==='audio'?'изменились сведения об аудио':
+     'изменились данные '+label+' № '+(i+1)};
+   if(a.url!==b.url){
+     if(!mediaFile.has(a.type))return {reason:'изменился адрес '+label};
+     refreshedTypes.add(a.type);
+   }
+ }
+ return {refreshedTypes};
 }
 function comparePost(before,after){
  const fields={owner:'стена',id:'номер поста',date:'дата',author:'автор',text:'текст',
@@ -84,26 +169,7 @@ function comparePost(before,after){
  for(const [key,label] of Object.entries(fields)){
    if(before[key]!==after[key])return {reason:'различается поле «'+label+'»'};
  }
- if(before.attachments.length!==after.attachments.length)return {reason:'изменилось количество вложений'};
- let refreshed=false,docRefreshed=false;
- for(const [i,a] of before.attachments.entries()){
-   const b=after.attachments[i],label=attachmentLabel(a.type);
-   if(a.type!==b.type)return {reason:'изменился тип вложения № '+(i+1)};
-   if(a.owner!==b.owner)return {reason:'изменился владелец '+label};
-   if(a.id!==b.id)return {reason:'изменился номер '+label};
-   if(a.audio!==b.audio)return {reason:'изменились сведения об аудио'};
-   if(a.type==='audio'){
-     if(!positive(a.id)||!Number.isSafeInteger(a.owner)||a.owner===0){
-       return {reason:'вк не вернул номер или владельца аудио'};
-     }
-     if(a.url!==b.url)refreshed=true;
-   }else if(a.type==='doc'){
-     if(!a.doc||!b.doc)return {reason:'вк не вернул полные сведения о документе'};
-     if(a.doc!==b.doc)return {reason:'изменились сведения о документе'};
-     if(a.url!==b.url)docRefreshed=true;
-   }else if(a.url!==b.url)return {reason:'изменился адрес '+label};
- }
- return {refreshed,docRefreshed};
+ return compareAttachments(before.attachments,after.attachments);
 }
 
 function stamp(p){
@@ -227,7 +293,7 @@ async function diagnostics(call,except,valid,notify){
    'В обоих ответах совпало '+both+' из 109.',
    'Из 41 ранее пропущенной записи',...[...totals].map(([key,n])=>n+' · '+key)].join('\n');
  const lines=flag=>report.filter(x=>difference.has(x.id)===flag).map(x=>'№ '+x.id+' | лента · '+x.left+' | по номеру · '+x.right);
- const detail=['вк · версия 1.16 · группа 166540421 · '+new Date().toISOString(),
+ const detail=['вк · версия 1.17 · группа 166540421 · '+new Date().toISOString(),
  feed?'В ленте '+feed.total+' записей. По фильтру найдено '+feed.plan.length+'.':'Сбой чтения ленты. '+feedError,
  summary,'Отсутствие в ответе не подтверждает удаление.','', '41 ранее пропущенная запись',...lines(true),'','68 общих записей',...lines(false)].join('\n');
  const partial=!!feedError||!!errors.size;
@@ -303,7 +369,7 @@ async function inspectNine(call,except,notify){
  const summary=[directError||feedError?'Проверка неполная.':'Сверка завершена.',
    'Доступно хотя бы в одном ответе '+found+' из 9. В обоих ответах совпало с архивом '+both+' из 9.',
    feed?'Проверено публикаций в ленте '+feed.total+'. Только по другим формам слов найдено ещё '+forms.size+'.':'Лента не проверена. Подсчёт форм слов недоступен.'].join('\n');
- return {summary,detail:['вк · версия 1.16 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
+ return {summary,detail:['вк · версия 1.17 · группа '+CLIENT+' · '+new Date().toISOString(),summary,
    'Отсутствие в ответе не подтверждает удаление. Проверка не меняет список из 109 записей.',...lines,
    'Другие формы слов в ленте с учётом исключений. Только для просмотра.',...[...forms].map(([id,w])=>'№ '+id+' · '+w)].join('\n')};
 }
@@ -458,6 +524,12 @@ function reviewReason(p,except,published){
  const pattern=hits.test(s)?hits:inflections;
  if(!pattern.test(s))return 'нет ключевого слова';
  if(p.postponed_id&&!published)return 'публикация не подтверждена в ленте';
+ if(p.attachments!==undefined&&!Array.isArray(p.attachments))return 'неполные данные вложений';
+ for(const [i,a] of (p.attachments||[]).entries()){
+   const snap=captureAttachment(a);
+   if(!snap.type)return 'неизвестный тип вложения № '+(i+1);
+   if(!snap.info)return 'неполные данные для проверки '+attachmentLabel(snap.type)+' № '+(i+1);
+ }
  if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except,published,pattern))return 'чужое фото или неполные данные вложений';
  return '';
 }
@@ -505,11 +577,15 @@ async function inspectAll(call,except,notify,completed=[]){
    if(left)reasons.push('лента · '+left);
    if(right)reasons.push('по номеру · '+right);
    if(complete(a)&&complete(b)&&!same)reasons.push('ответы вк различаются');
+   if(same&&!left&&!right){
+     const delta=compareAttachments((a.attachments||[]).map(captureAttachment),(b.attachments||[]).map(captureAttachment));
+     if(delta.reason)reasons.push('лента и ответ по номеру · '+delta.reason);
+   }
    if(ref&&word!==ref[0])reasons.push('другое совпадение, ожидалось «'+ref[0]+'»');
    if(historical!=='совпадает')reasons.push(historical);
    const denied=[a,b].some(deleteDenied);
    const ok=!reasons.length&&same;
-   const current=!!(same&&!left&&!right);
+   const current=!!(same&&!left&&!right&&!reasons.length);
    const row={...finalDecision(id,except,ok,denied),id,source:ref?'склонения':'исходный',word,previous:ref?.[0]||null,current,ok,historical,
      left,right,denied,reasons,feed:snap(a),direct:same?'совпадает с лентой':snap(b)};
    if(completed.includes(id)&&expected.includes(id)&&absent(left)&&absent(right)){
@@ -531,7 +607,7 @@ async function inspectAll(call,except,notify,completed=[]){
    'Лента, ответ по номеру и сохранённый текст совпали, фильтры пройдены · '+n(r=>r.ok)+' из '+(209-n(r=>r.decision==='done'))+'.',
    ...(changedKeep?['Среди защищённых записей есть расхождения · '+changedKeep+'. Они остаются в исключениях.']:[]),
    ...(gaps.length?['Не получены в одном или обоих ответах · '+gaps.length+'. Номера '+gaps.slice(0,12).join(', ')+(gaps.length>12?'…':'.')]:[])].join('\n');
- const detail=['вк · версия 1.16 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
+ const detail=['вк · версия 1.17 · группа '+CLIENT+' · '+new Date().toISOString(),summary,...lines].join('\n');
  return {rows:result,direct,completeFeed:!!feed&&!feedError,summary,detail,report:detail+'\nДанные для сверки · одна запись JSON на строку\n'+result.map(r=>JSON.stringify(r)).join('\n')};
 }
 class UnstableFeed extends Halt {}
@@ -660,7 +736,7 @@ function note(s){
 el('Receipt').onclick=()=>{
  if(busy||!progress.length)return;
  const a=document.createElement('a');
- a.download='VK-journal-116.txt';
+ a.download='VK-journal-117.txt';
  a.href=URL.createObjectURL(new Blob(['\ufeff'+progress.join('\r\n')],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
@@ -681,7 +757,10 @@ function prepareClient(result,except,input){
    const p=result.direct.get(r.id);
    pending.push({id:r.id,text:p.text,date:p.date,snapshot:capturePost(p)});
  }
- if(unresolved.length)return 'Удаление заблокировано. Проверьте записи или журнал. Номера '+unresolved.join(', ')+'.';
+ if(unresolved.length){
+   const lines=result.rows.filter(r=>unresolved.includes(r.id)).map(r=>'№ '+r.id+' · '+(r.reasons.join('. ')||'проверьте права и журнал'));
+   return 'Удаление заблокировано. Проверьте записи или журнал. Номера '+unresolved.join(', ')+'.\n'+lines.join('\n');
+ }
  if(done.length)note('Группа № '+CLIENT+'. Подтверждено ранее по журналу: '+done.join(', ')+'.');
  if(!pending.length)return 'Записей к обработке нет. Подтверждено ранее по журналу '+done.length+'.';
  plan={pending,done,except,input,created:Date.now()};
@@ -706,14 +785,14 @@ async function checkClient(p,r,except){
  if(change.reason)fail(change.reason);
  const ref=extraRefs.get(r.id);
  if(!(ref?await fingerprint(p)===ref[1]:await approved(p)))fail('Текст или дата отличаются от согласованного отчёта');
- if(change.refreshed&&!r.audioNotice){
-   note(prefix+'Обновился адрес воспроизведения. Номер, владелец и сведения об аудио совпали.');
-   r.audioNotice=true;
+ for(const type of change.refreshedTypes){
+   r.notices??=new Set();
+   if(r.notices.has(type))continue;
+   const label=type==='audio'?'воспроизведения':attachmentLabel(type);
+   note(prefix+'Обновился адрес '+label+'. Номер, владелец и проверяемые данные совпали.');
+   r.notices.add(type);
  }
- if(change.docRefreshed&&!r.docNotice){
-   note(prefix+'Обновился адрес документа. Номер, владелец, название, размер, расширение, дата загрузки и тип совпали.');
-   r.docNotice=true;
- }
+
 }
 
 async function managed(group,task){
@@ -890,7 +969,7 @@ async function operate(group,fn){
 el('Check').onclick=async e=>{
  if(!e.isTrusted||busy||question||!plan)return;
  const p=plan;
- note('Версия 1.16 · Группа № '+CLIENT+' · '+new Date().toISOString()+'. Проверка прав и списка без удаления.');
+ note('Версия 1.17 · Группа № '+CLIENT+' · '+new Date().toISOString()+'. Проверка прав и списка без удаления.');
  await operate(CLIENT,async api=>{
    await inspectClient(api,p);
    note('Права подтверждены. Проверено записей '+p.pending.length+'. Запросы на удаление не отправлялись.');
@@ -998,7 +1077,7 @@ if(!bridge?.send||!window.parent||window.parent===window||new URLSearchParams(lo
  show('Откройте приложение № '+APP+' внутри вк.');return;
 }
 try{
- check(el('Keep')&&el('Actions')&&el('Lab'),'Обновите страницу для загрузки версии 1.16.');
+ check(el('Keep')&&el('Actions')&&el('Lab'),'Обновите страницу для загрузки версии 1.17.');
  validatePlan(window.LIST);
  el('Keep').textContent=decisions.filter(d=>d.keep).map(d=>d.label+' · '+d.ids.join(', ')).join('\n');
  refresh();show('Сверка не меняет стену. Для удаления нужны отдельная проверка прав и подтверждение.');
