@@ -479,15 +479,25 @@ async function anchor120(post){
  const key=x.type==='link'?[v.url]:[v.owner_id,v.id,v.date,v.duration];
  const ok=await digest120([post.id,target.i,...key])===target.hash;
  const auto=!!(ok&&target.autoTitle&&x.type==='video'&&typeof v.title==='string'&&[target.autoTitle,target.localized].includes(await digest120([post.id,v.title])));
- let full=false,preview=false;
- if(ok&&target.full&&typeof v.description==='string'&&typeof post.text==='string'){
-   const text=linkText(post.text);
-   const links=plainUrls(text),end=v.description.match(/https?:\/\/[^\s]+$/u);
-   if(x.type==='video'&&links.length===1&&end&&end[0]===links[0]&&text.endsWith(links[0]))
-     full=await digest120([post.id,v.description.slice(0,end.index),end[0]])===target.full;
-   if(x.type==='clip')preview=await digest120([post.id,v.description])===target.preview;
+// Only the archived single clip with a manually verified form destination may use
+ // this rule. Never trim general URLs, accept arbitrary suffixes or follow redirects.
+ let full=false,preview=false,addressMode='unknown';
+ if(ok&&post.id===135235&&target.full&&post.owner_id===-CLIENT&&post.date===v.date&&post.attachments.length===1&&
+    typeof v.description==='string'&&typeof post.text==='string'){
+   const text=linkText(post.text),links=plainUrls(text);
+   if(links.length===1&&text.endsWith(links[0])&&await historical({...post,text})==='совпадает'){
+     const destination=links[0],end=v.description.match(/https?:\/\/[^\s]+$/u);
+     if(end&&end.index+end[0].length===v.description.length){
+       const raw=end[0],prefix=v.description.slice(0,end.index);
+       if(raw===destination)addressMode='exact';
+       else if(raw===destination+'..')addressMode='two-dots';
+       else if(raw==='https://vk.ru/away.php?to='+encodeURIComponent(destination)+'&utf=1')addressMode='verified-wrapper';
+       full=addressMode!=='unknown'&&await digest120([post.id,prefix,destination])===target.full;
+     }
+     if(x.type==='clip')preview=await digest120([post.id,v.description])===target.preview;
+   }
  }
- return {ok,i:target.i,auto,full,preview};
+ return {ok,i:target.i,auto,full,preview,addressMode};
 }
 function linkDelta120(l,r,label,changes,presentation){
  const target=l.url;
@@ -532,7 +542,14 @@ async function checked120(a,b,except){
  const info=pair120(a,b,except,{first,second});
  if(first||second){
    info.anchor=[!!first?.ok,!!second?.ok];
-   if(anchors[a?.id]?.full)info.clipCheck={sameFullAddress:!!(first?.full||second?.full),knownPreview:!!(first?.preview||second?.preview)};
+   if(anchors[a?.id]?.full){
+     const verifiedTarget=!!(first?.full||second?.full);
+     const confirmed=verifiedTarget&&!!(first?.full||first?.preview)&&!!(second?.full||second?.preview);
+     info.clipCheck={sameFullAddress:verifiedTarget,knownPreview:!!(first?.preview||second?.preview),
+       modes:[first?.addressMode??'missing',second?.addressMode??'missing'],confirmed};
+     if(!confirmed)info.problems.push('№ 135235 · не подтверждён адрес формы или описание ролика');
+     else info.formats.push('№ 135235 · адрес формы и описание сверены');
+   }
    if(!first?.ok||!second?.ok)info.problems.push('не подтверждено архивное вложение');
  }
  if(a&&b&&Array.isArray(a.attachments)&&Array.isArray(b.attachments)&&(first||info.problems.length))info.evidence=evidence120(a,b);
@@ -737,10 +754,12 @@ async function audit120(call,except,notify){
  const plan=rows.filter(r=>r.decision==='plan'),unclear=rows.filter(r=>r.decision==='check'),candidates=rows.filter(r=>r.candidate);
  check(plan.every(r=>r.verified&&r.date<CUT&&r.id!==DONE&&!except.has(r.id)&&!permanent.includes(r.id)&&!nineIds.includes(r.id)),'Нарушена защита списка.');
  const watched=rows.filter(r=>anchors[r.id]);
- const stats={special:watched.filter(r=>r.verified&&r.detail?.repeated&&r.detail.anchor?.every(Boolean)).length,total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
+ const clip=rows.find(r=>r.id===135235);
+ const clipState=clip?.decision==='keep'?'защищена':clip?.verified&&clip.detail?.clipCheck?.confirmed&&clip.detail.repeated?'сверена':'требует проверки';
+ const stats={clipState,special:watched.filter(r=>r.verified&&r.detail?.repeated&&r.detail.anchor?.every(Boolean)).length,total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
  const summary=['Прочитано '+total+'. По условиям отбора '+stats.candidates+'. Подтверждено '+stats.plan+'.',
  'Из прежних вошло в отбор '+stats.old+'. За октябрь и ноябрь '+stats.octNov+'. Других ранних '+stats.other+'.',
- 'Из 7 ранее спорных подтверждено '+stats.special+'. Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
+ '№ 135235 · запись '+clipState+'. Из 7 ранее спорных подтверждено '+stats.special+'. Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
  'Повторно проверено '+stats.repeated+'. Подтверждено с отличиями оформления '+stats.formatted+'. Всего требуют проверки '+stats.check+'.'].join('\n');
  return {rows,stats,counts,summary};
 }
@@ -791,7 +810,7 @@ async function run(e){
    const {rows,stats,counts,summary}=await audit120(session(auth.access_token),except,show);
    guard();check(el('skip').value===input,'Список исключений изменился.');
    const extra=[...except].filter(id=>!window.LIST.keep.includes(id));
-   result=['вк · 1.20.1 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   result=['вк · 1.21 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
    el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'Подтверждено',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
    el('details').hidden=false;show(summary);
  }catch(e){reset();show(e instanceof Halt?e.message:'Сверка не завершена. Проверьте доступ вк и повторите позже.')}
@@ -801,7 +820,7 @@ el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку
 el('skip').oninput=()=>{reset();show('Нужна новая сверка.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-1201.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.download='VK-121.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
