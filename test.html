@@ -1,75 +1,33 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Проверка стены</title>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сверка стены до 1 декабря</title>
 <style>
-:root{--bg:#fff;--text:#222;--muted:#818c99;--line:#e7e8ec;--accent:#2688eb}
-@media (prefers-color-scheme:dark){:root{--bg:#19191a;--text:#e1e3e6;--muted:#939393;--line:#363738;--accent:#529ef4}}
-body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-h1{font-size:18px;margin:0 0 12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-input{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);width:180px}
-button{font:inherit;padding:7px 14px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
-pre{white-space:pre-wrap;word-break:break-word;background:rgba(127,127,127,.12);padding:10px;border-radius:8px;font-size:13px;max-height:50vh;overflow:auto}
-.muted{color:var(--muted);font-size:13px}
-</style></head><body>
-<h1>Проверка стены</h1>
-<section class="card" id="wallPilot">
-<style>
-#wallPilot{padding:16px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--card,rgba(127,127,127,.05))}
-#wallPilot h2{font-size:18px;margin:6px 0}#wallPilot p{margin:8px 0 12px}
-#wallPilot small{color:var(--muted);font-weight:600}#wallPilot button{margin:4px 4px 4px 0}
-#wallPilot .red{background:#ac2235}#wallPilot button:disabled{opacity:.5;cursor:default}#wallPilot .wpInput{margin:6px 0}#wpPlan{white-space:pre-wrap}#wpQuestion{overflow-wrap:anywhere;white-space:pre-wrap}#wpConfirm{margin:10px 0}#wpLog{white-space:pre-wrap;overflow-wrap:anywhere}#wallPilot [hidden]{display:none}#wallPilot details{margin:12px 0}
-#wpReview{color:var(--accent)}#wpConfirm{padding:10px;border:1px solid var(--bad,#b6293d);border-radius:8px}#wpStatus{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0}
-#wpPlan{max-height:300px;overflow:auto}#wpPlan label{display:block;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-#wallPilot input[type=checkbox]{width:auto;margin-right:8px}#wallPilot .wpInput{box-sizing:border-box;width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:7px}
-</style>
-<small>Сверка записей · версия 1.17</small>
-<h2>МногоПутешественники · № 166540421</h2>
-<p><b>К удалению 191 · сохранить 18</b></p><p>Проверим все 209 записей по ленте, номеру и сохранённой копии. Пять согласованных постов о мероприятиях входят в список к удалению. При расхождениях покажем записи отдельно.</p>
-<details><summary>Какие 18 постов сохраняем</summary><p id="wpKeep" style="white-space:pre-wrap;overflow-wrap:anywhere"></p></details>
-<label for="wpSkip">Дополнительные номера для сохранения через запятую</label><input id="wpSkip" class="wpInput" autocomplete="off" placeholder="18 согласованных исключений уже учтены">
-<button id="wpAll" type="button" disabled>Сверить 209 постов без удаления</button>
-<details><summary>Архивные проверки</summary>
-<button id="wpNine" type="button" disabled>Проверить 9 постов и склонения без удаления</button>
-<p class="muted">Отдельная сверка с ноябрьским архивом. Новые совпадения попадут только в отчёт. Для этой проверки доступно только чтение.</p>
-<h2>Исходные 109 записей</h2>
-<p>Сравним 109 записей из исходного списка с лентой сообщества и проверим каждую по номеру. Отдельно покажем результат по 41 ранее пропущенной записи. Посты с отметкой об отложенной публикации учтём только при совпадении номера, даты и текста в ленте с исходным списком.</p>
-<button id="wpScan" type="button" disabled>Запустить проверку без удаления</button>
-</details>
-<button type="button" id="wpStop" class="sec" disabled>Стоп</button>
-<div id="wpStatus" role="status" aria-live="polite">Подключение к вк…</div>
-<button id="wpSave" type="button" disabled>Сохранить отчёт сверки TXT</button>
-<p class="muted" id="wpHint">Итоговый отчёт содержит тексты записей. Файл сохраняется на вашем устройстве.</p>
-<section id="wpActions" hidden>
-<h2>Удаление согласованных постов</h2>
-<p id="wpCount"></p>
-<button type="button" class="sec" id="wpCheck" disabled>Проверить права и список без удаления</button>
-<p class="muted">Если прошло 15 минут, при следующем действии приложение само повторит сверку. Удаление нужно будет подтвердить заново.</p>
-<p class="muted">После проверки внизу появится кнопка «Сохранить журнал TXT». Чтобы получить журнал, подтверждать удаление не нужно.</p>
-<div id="wpConfirm" hidden>
-<a id="wpReview" target="_blank" rel="noreferrer"></a>
-<p id="wpQuestion"></p>
-<label for="wpProof" id="wpPrompt"></label>
-<input id="wpProof" class="wpInput" inputmode="numeric" autocomplete="off">
-<button type="button" class="sec" id="wpNo">Отмена</button>
-<button type="button" class="red" id="wpYes" disabled>Подтвердить удаление</button>
-</div>
-</section>
-<div id="wpLog" role="status" style="max-height:210px;overflow:auto"></div>
-<button id="wpReceipt" type="button" class="sec" hidden disabled>Сохранить журнал TXT</button>
-
-<details id="wpDetail" hidden><summary id="wpTitle">Решение по каждому посту</summary>
-<div id="wpAudit" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;user-select:text"></div></details>
-<details><summary>Служебный тест в закрытой группе № 243347949</summary>
-<p>Только для администратора тестовой группы. Будут созданы 10 записей. Из них 6 удалятся автоматически, а 4 останутся для сверки. Старые посты не затрагиваются.</p>
-<button type="button" class="sec" id="wpLab" disabled>Запустить тест в группе № 243347949</button>
-</details>
-<details><summary>Что защищено</summary>
-<p>Сохраняются 18 согласованных постов, закрепы, репосты, рекламные записи, защищённые номера, публикации со словами и хештегами из списка исключений. Если номер, дата или текст не совпадают с исходным списком либо изменилась запись, пост не попадает в итоговый список.</p></details>
-
-</section>
+:root{color-scheme:light dark;--ink:#17243a;--bg:#fff;--light:#eff5fc;--muted:#52647c;--rule:#ccdaea;--accent:#1164c2}
+@media(prefers-color-scheme:dark){:root{--ink:#edf3ff;--bg:#191c22;--light:#222d3c;--muted:#b5c3d6;--rule:#3a4655;--accent:#2877d5}}
+*{box-sizing:border-box}body{max-width:760px;margin:0 auto;padding:18px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{color:var(--muted);font-size:13px}h1{font-size:22px;line-height:1.3;margin:10px 0}p{margin:8px 0}
+section{padding:16px;border:1px solid var(--rule);border-radius:14px;background:var(--light);margin:18px 0}
+button,input{font:inherit;border:1px solid var(--rule);border-radius:9px;padding:10px 14px}input{width:100%;margin:6px 0 12px}
+button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run{color:#fff;background:var(--accent);border-color:transparent}
+button:disabled{opacity:.52;cursor:default}#status,pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:550;margin:12px 0}
+small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{cursor:pointer;font-weight:600}pre{max-height:350px;overflow:auto;font:14px/1.5 system-ui}
+</style></head>
+<body><header>МногоПутешественники · № 166540421 · версия 1.18</header>
+<h1>Сверка стены по 30 ноября 2026 года</h1>
+<p>Проверяем все доступные записи до 1 декабря, 00:00 МСК. В этой версии доступна только проверка.</p>
+<section><label for="skip">Дополнительные номера для сохранения</label>
+<input id="skip" autocomplete="off" placeholder="Если есть, через запятую">
+<button id="run" disabled>Сверить без удаления</button><button id="stop" disabled>Стоп</button>
+<p role="status" id="status">Оставьте приложение открытым до завершения сверки.</p>
+<button id="save" disabled>Сохранить отчёт TXT</button>
+<small>В файле будут номера, решения и тексты отобранных и спорных публикаций. Сохраняйте его только для проверки.</small></section>
+<details id="details" hidden><summary>Посмотреть решения по записям</summary><pre id="report"></pre></details>
+<details><summary>Правила отбора</summary>
+<p>«Анонс», «цена», «стоимость», «запись», «ссылка», «записаться» и согласованные склонения. Слова проверяются целиком.</p>
+<p>Сохраняются закрепы, репосты, реклама, защищённые номера, 18 личных исключений, прежние слова и хештеги для сохранения, бесплатные и благотворительные записи по прежнему правилу. Ранее обработанный № 162273 повторно в список не входит.</p>
+<p>В отзыве с точным словом «цена» тег #ОтзывыМП сам по себе не защищает запись. Если действуют другие текстовые исключения, покажем запись отдельно. Защита по номеру остаётся в силе.</p>
+<p>Сравниваем данные ленты и ответ вк по номерам. Прежние 209 записей дополнительно сверяем с сохранёнными копиями.</p></details>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js"></script>
-<script>window.vkBridge?.send("VKWebAppInit").catch(()=>{});</script>
-<script src="reviewed.js?v=15"></script><script src="wall-pilot.js?v=117"></script></body></html>
+<script src="list.js"></script><script src="reviewed.js?v=15"></script>
+<script src="wall-pilot.js?v=118"></script></body></html>
