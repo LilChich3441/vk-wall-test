@@ -670,6 +670,84 @@ function stable120(a,b){
    !!a.copy_history===!!b.copy_history&&Array.isArray(a.attachments??[])&&Array.isArray(b.attachments??[])&&
    !compareAttachments((a.attachments??[]).map(captureAttachment),(b.attachments??[]).map(captureAttachment)).reason;
 }
+// This list schedules additional reads only. It never grants eligibility.
+const watch122=new Set([153974,154224,154316,154855,154877,154974,154979,154989,155047,155101]);
+const maxIndividual122=40;
+const groupAuthor122=(a,b)=>a&&b&&a.from_id!==b.from_id&&
+ ((a.from_id==null&&b.from_id===-CLIENT)||(b.from_id==null&&a.from_id===-CLIENT));
+function difference122(a,b){
+ if(!a||!b)return ['нет записи'];
+ if(a.is_deleted||b.is_deleted)return ['запись недоступна'];
+ const fields=[];
+ for(const [key,name] of [['id','номер'],['owner_id','стена'],['date','дата'],['text','текст'],['edited','отметка правки'],['post_type','тип записи']]){
+   if(a[key]!==b[key])fields.push(name);
+ }
+ if(a.from_id!==b.from_id)fields.push(groupAuthor122(a,b)?'поле автора сообщества пропущено':'автор');
+ for(const [key,name] of [['is_pinned','закреп'],['marked_as_ads','реклама'],['copy_history','репост']]){
+   if(!!a[key]!==!!b[key])fields.push(name);
+ }
+ if(!Array.isArray(a.attachments??[])||!Array.isArray(b.attachments??[]))fields.push('формат вложений');
+ else {
+   const reason=compareAttachments((a.attachments??[]).map(captureAttachment),(b.attachments??[]).map(captureAttachment)).reason;
+   if(reason){
+     const delta=attachmentDelta(a.attachments,b.attachments);
+     fields.push(...(delta.changes.length||delta.presentation.length?[...delta.changes,...delta.presentation]:[reason]));
+   }
+ }
+ return fields;
+}
+function aligned122(a,b){
+ if(!a||!b||a.is_deleted||b.is_deleted)return false;
+ if(stable120(a,b))return true;
+ if(a.from_id!==b.from_id&&!groupAuthor122(a,b))return false;
+ if(!Array.isArray(a.attachments??[])||!Array.isArray(b.attachments??[]))return false;
+ // Only the *batch* view may omit an empty photo caption. Single reads must agree exactly.
+ const normalizeBatch=p=>({...comparable(p),attachments:(p.attachments??[]).map(x=>
+   x?.type==='photo'&&plain(x.photo)&&x.photo.text==null?{...x,photo:{...x.photo,text:''}}:x)});
+ return stable120(normalizeBatch(a),normalizeBatch(b));
+}
+async function singles122(call,ids,notify){
+ // Never re-run an entire batch or replace a contradictory response.
+ const attempts=new Map(ids.map(id=>[id,[]]));
+ for(let round=1;round<=3;round++){
+   const pending=ids.filter(id=>attempts.get(id).filter(Boolean).length<2);
+   if(!pending.length)break;
+   if(round===2)pending.reverse();
+   for(let i=0;i<pending.length;i++){
+     const id=pending[i];
+     notify('Проверка по одному · круг '+round+' · '+(i+1)+' из '+pending.length+' · № '+id);
+     const one=await direct120(call,[id],()=>{},'По одному',1);
+     attempts.get(id).push(one.get(id));
+   }
+ }
+ return attempts;
+}
+async function verify122(row,base,repeat,fresh,except,reads,missedFirst){
+ const d=row.detail,observed=reads.filter(Boolean);
+ const log=d.individual={
+   watched:watch122.has(row.id),firstMissing:missedFirst,repeatMissing:!repeat,
+   batchDifferences:difference122(base,repeat),
+   responses:reads.map(x=>!x?'missing':x.is_deleted?'unavailable':'received'),
+   changes:observed.map(p=>difference122(base,p)),confirmed:false
+ };
+ if(!base||base.is_deleted)d.problems.push('не удалось подтвердить первое чтение');
+ if(repeat&&!aligned122(base,repeat))d.problems.push('повтор по номеру · '+log.batchDifferences.join(', '));
+ if(observed.length!==2)d.problems.push('нет двух отдельных ответов по номеру');
+ else if(!stable120(observed[0],observed[1]))d.problems.push('отдельные ответы расходятся · '+difference122(observed[0],observed[1]).join(', '));
+ for(const p of observed){
+   if(!aligned122(base,p))d.problems.push('отдельное чтение · '+difference122(base,p).join(', '));
+   if(!fresh)continue;
+   const checkOne=await checked120(fresh,p,except);
+   d.problems.push(...checkOne.problems);
+ }
+ log.confirmed=d.problems.length===0;
+ if(log.confirmed){
+   if(!repeat||missedFirst)d.formats.push('пропуск в ответе восполнен отдельной сверкой');
+   if([repeat,...observed].some(p=>groupAuthor122(base,p)))d.formats.push('дополнительно сверен автор сообщества');
+   if([log.batchDifferences,...log.changes].some(arr=>arr.some(s=>s.includes('пустая подпись'))))d.formats.push('перепроверены пустые подписи фотографий');
+ }
+}
+
 async function audit120(call,except,notify){
  let feed;
  for(let attempt=0;attempt<2;attempt++){
@@ -688,6 +766,12 @@ async function audit120(call,except,notify){
    if(r.decision==='plan'){r.candidate=true;ids.push(r.id)}
  }
  const direct=await direct120(call,ids,notify,'Сверка по номеру',20);
+ const missingFirst=new Set(ids.filter(id=>id!==DONE&&!direct.has(id)));
+ const firstRetry=[...missingFirst].sort((a,b)=>Number(watch122.has(b))-Number(watch122.has(a))).slice(0,maxIndividual122);
+ if(firstRetry.length){
+   const patch=await direct120(call,firstRetry,notify,'Перечитываем пропущенные номера',1);
+   for(const [id,p] of patch)direct.set(id,p);
+ }
  const retry=[];
  for(const r of rows){
    if(r.id===DONE){
@@ -714,7 +798,7 @@ async function audit120(call,except,notify){
      r.detail.media=[a.attachments.map(describe),b.attachments.map(describe)];
    }
    if(r.history==='изменена')r.detail.problems.push('изменилась сохранённая копия');
-   if(r.detail.anchor||r.detail.problems.length||r.detail.formats.length)retry.push(r.id);
+   if(watch122.has(r.id)||missingFirst.has(r.id)||r.detail.anchor||r.detail.problems.length||r.detail.formats.length)retry.push(r.id);
  }
  let second,again;
  if(retry.length){
@@ -727,25 +811,34 @@ async function audit120(call,except,notify){
    }
    again=await direct120(call,retry.slice().reverse(),notify,'Повтор по спорным номерам',10);
  }
+ const retrySet=new Set(retry);
+ const suspects=retry.filter(id=>watch122.has(id)||missingFirst.has(id)||!stable120(direct.get(id),again.get(id)))
+   .sort((a,b)=>Number(watch122.has(b))-Number(watch122.has(a)));
+ const individual=await singles122(call,suspects.slice(0,maxIndividual122),notify);
  for(const r of rows){
    if(!r.candidate)continue;
    const a=targets.get(r.id),b=direct.get(r.id),d=r.detail;
    if(second){
      const fresh=second.targets.get(r.id);
      if(!stable120(a,fresh)||classify(fresh,except).decision!=='plan')d.problems.push('изменилась лента между чтениями');
-     if(again.has(r.id)||retry.includes(r.id)){
+     if(retrySet.has(r.id)){
        const repeat=again.get(r.id);
        d.repeated=true;
-       if(!stable120(b,repeat))d.problems.push('нестабильный ответ по номеру');
+
        if(fresh&&repeat){
          const twice=await checked120(fresh,repeat,except);
          if(twice.problems.length)d.problems.push(...twice.problems);
+       }
+       if(individual.has(r.id)){
+         await verify122(r,b,repeat,fresh,except,individual.get(r.id),missingFirst.has(r.id));
+       }else if(missingFirst.has(r.id)||!stable120(b,repeat)){
+         d.problems.push('слишком много расхождений, нужна новая сверка · '+difference122(b,repeat).join(', '));
        }
      }
    }
    d.problems=[...new Set(d.problems)];
    if(d.problems.length){r.decision='check';r.note=d.problems.join(' / ')}
-   else {r.verified=true;if(d.formats.length)r.note='Повторно сверено · '+d.formats.join(' / ')}
+   else {r.verified=true;if(d.individual?.confirmed)r.note='Сверено по одному дважды'+(d.formats.length?' · '+d.formats.join(' / '):'');else if(d.formats.length)r.note='Повторно сверено · '+d.formats.join(' / ')}
  }
  const first=[...seen].slice(0,100);
  const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
@@ -756,11 +849,14 @@ async function audit120(call,except,notify){
  const watched=rows.filter(r=>anchors[r.id]);
  const clip=rows.find(r=>r.id===135235);
  const clipState=clip?.decision==='keep'?'защищена':clip?.verified&&clip.detail?.clipCheck?.confirmed&&clip.detail.repeated?'сверена':'требует проверки';
- const stats={clipState,special:watched.filter(r=>r.verified&&r.detail?.repeated&&r.detail.anchor?.every(Boolean)).length,total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
+ const focused=candidates.filter(r=>watch122.has(r.id));
+ const extraChecks={requested:individual.size,confirmed:candidates.filter(r=>r.verified&&r.detail.individual?.confirmed).length,
+   watched:focused.length,passed:focused.filter(r=>r.verified&&r.detail.individual?.confirmed).length};
+ const stats={extraChecks,clipState,special:watched.filter(r=>r.verified&&r.detail?.repeated&&r.detail.anchor?.every(Boolean)).length,total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
  const summary=['Прочитано '+total+'. По условиям отбора '+stats.candidates+'. Подтверждено '+stats.plan+'.',
  'Из прежних вошло в отбор '+stats.old+'. За октябрь и ноябрь '+stats.octNov+'. Других ранних '+stats.other+'.',
  '№ 135235 · запись '+clipState+'. Из 7 ранее спорных подтверждено '+stats.special+'. Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
- 'Повторно проверено '+stats.repeated+'. Подтверждено с отличиями оформления '+stats.formatted+'. Всего требуют проверки '+stats.check+'.'].join('\n');
+ 'Из 10 ранее спорных в отборе '+extraChecks.watched+', подтверждено '+extraChecks.passed+'. Отдельная проверка по номерам '+extraChecks.confirmed+' из '+extraChecks.requested+'. Повторно проверено '+stats.repeated+'. Подтверждено с отличиями оформления '+stats.formatted+'. Всего требуют проверки '+stats.check+'.'].join('\n');
  return {rows,stats,counts,summary};
 }
 
@@ -810,7 +906,7 @@ async function run(e){
    const {rows,stats,counts,summary}=await audit120(session(auth.access_token),except,show);
    guard();check(el('skip').value===input,'Список исключений изменился.');
    const extra=[...except].filter(id=>!window.LIST.keep.includes(id));
-   result=['вк · 1.21 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   result=['вк · 1.22 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
    el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'Подтверждено',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
    el('details').hidden=false;show(summary);
  }catch(e){reset();show(e instanceof Halt?e.message:'Сверка не завершена. Проверьте доступ вк и повторите позже.')}
@@ -820,7 +916,7 @@ el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку
 el('skip').oninput=()=>{reset();show('Нужна новая сверка.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-121.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.download='VK-122.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
