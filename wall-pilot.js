@@ -424,7 +424,7 @@ async function historical(p){
  const ok=known?await fingerprint(p)===known[1]:await approved(p);
  return ok?'совпадает':'изменена';
 }
-async function feed119(call,except,notify){
+async function feed120(call,except,notify){
  const seen=new Set(),rows=[],targets=new Map(),counts={};let offset=0,total;
  do{
    const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
@@ -449,9 +449,87 @@ async function feed119(call,except,notify){
  }while(offset<total);
  return {rows,targets,counts,total,seen};
 }
-// Only remove a link wrapper if the caption literally repeats the same full URL.
-// Do not merge shorteners, redirects, different schemes, parameters or arbitrary captions.
-const linkText=s=>s.replace(/\r\n/g,'\n').replace(/\[(https?:\/\/[^\s\[\]|]+)\|([^\r\n\[\]|]+)\]/gu,(raw,url,label)=>url===label?url:raw);
+// Keep the full URL verbatim. Check the visible label as well as both token boundaries.
+function linkText(s){
+ return s.replace(/\r\n/g,'\n').replace(/\[#alias\|([^\r\n\[\]|]+)\|(https?:\/\/[^\s\[\]|<>]+)\]|\[(https?:\/\/[^\s\[\]|<>]+)\|([^\r\n\[\]|]+)\]/gu,(raw,label,url,self,caption,i,str)=>{
+   const prev=str[i-1]||'',tail=str.slice(i+raw.length);
+   if(prev&&/[\p{L}\p{N}\p{M}._~:/?#@&=%+|\[\]\\-]/u.test(prev))return raw;
+   if(tail&&!/^(?:\s|[.,!?:;)]{1,3}(?:\s|$))/u.test(tail))return raw;
+   if(self)return self===caption?self:raw;
+   const bare=url.replace(/^https?:\/\//,'');
+   const prefix=label.slice(0,-3);
+   if(!bare||/[@\\]/u.test(bare.split('/')[0]))return raw;
+   if(label===bare||label.endsWith('...')&&prefix.includes('/')&&prefix.length>=8&&prefix.length<bare.length&&bare.startsWith(prefix))return url;
+   return raw;
+ });
+}
+const anchors=Object.freeze({"106519":{"i":9,"kind":"link","hash":"0d1bdca821e61e1ab306cb25594baad8c7124361e9427f83fb612f7fe87d4851"},"121260":{"i":3,"kind":"link","hash":"6c53f3dff6045c417ac790dc9c2ad1e4c6cb51b070118277f018f20405eaba55"},"123313":{"i":1,"kind":"link","hash":"6298b896b7612a9968fb1353fe421e88c43eaeffa5574fff628e5304e5038848"},"123598":{"i":1,"kind":"link","hash":"5cc50f8f6c0b01a30dde566e6919c9000cefb94a6870ce33a6b81b41d427cfea"},"135235":{"i":0,"kind":"video","hash":"a145011cac79cd95ba571b9a0f4a146738bdeff3c8beae778442e403bf3ccad9","autoTitle":"721a5ee5355ed8c3dcbb7e6adf5aa45c64d890794972232f9212d01ad5844978"},"136794":{"i":0,"kind":"video","hash":"a2a4c3ee2014a19903d742e8ccd505d92ec0c9448405cee8532c6c1feb2312da","autoTitle":"c1cdccf604fc79bfc41c17be88f09f081671c9399b9012bd7f047f9b91f82c78"},"139648":{"i":0,"kind":"video","hash":"391e5c2c1cb055601cc8cd1fbfcb2a593de6b4638d6958e8e85a8395c6123992","autoTitle":"2091c003c388b575f8ebcc5553f175042d3f18a5ec5208b62cee5227a1f8b295"}});
+const empty=v=>v==null||v==='';
+async function digest120(data){
+ const bytes=new TextEncoder().encode(JSON.stringify(data));
+ const hash=await window.crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function anchor120(post){
+ const target=anchors[post?.id];
+ if(!target)return null;
+ const x=post.attachments?.[target.i],v=x?.[x.type];
+ const allowed=target.kind==='link'?x?.type==='link':x?.type==='video'||x?.type==='clip';
+ if(!allowed||!v)return {ok:false,i:target.i};
+ const key=x.type==='link'?[v.url]:[v.owner_id,v.id,v.date,v.duration];
+ const ok=await digest120([post.id,target.i,...key])===target.hash;
+ const auto=!!(ok&&target.autoTitle&&x.type==='video'&&typeof v.title==='string'&&await digest120([post.id,v.title])===target.autoTitle);
+ return {ok,i:target.i,auto};
+}
+function linkDelta120(l,r,label,changes,presentation){
+ const target=l.url;
+ for(const k of ['title','caption','description']){
+   const a=l[k],b=r[k],tag=label+k;
+   if(a===b)continue;
+   if(empty(a)&&empty(b)){presentation.push(tag+' пустое поле');continue}
+   if(k==='caption'&&(empty(a)||empty(b))&&typeof target==='string'){
+     const host=target.match(/^https?:\/\/([a-z0-9.-]+)(?:[/?#]|$)/i)?.[1];
+     if(host&&(a||b)===host){presentation.push(tag+' домен ссылки');continue}
+   }
+   if(typeof a==='string'&&typeof b==='string'&&differenceText(a,b).format){presentation.push(tag+' оформление ссылки');continue}
+   changes.push(tag+' различается');
+ }
+ const props=v=>[v.button?.action?.url??null,v.button?.url??null,v.photo?.owner_id??null,v.photo?.id??null];
+ const names=['адрес действия','адрес кнопки','владелец миниатюры','номер миниатюры'];
+ const x=props(l),y=props(r);
+ for(let i=0;i<x.length;i++)if(x[i]!==y[i])changes.push(label+names[i]);
+}
+function evidence120(a,b){
+ const report=[];
+ for(const [i,x] of (a.attachments||[]).entries()){
+   const y=b.attachments?.[i];
+   if(!y||!['video','clip','link'].includes(x?.type)||!['video','clip','link'].includes(y.type))continue;
+   const l=x[x.type],r=y[y.type];
+   if(!l||!r)continue;
+   const data={position:i+1,types:[x.type,y.type],sameURL:l.url===r.url,fields:{}};
+   // Compare on device. Never include request credentials, media URLs or button targets.
+   for(const k of ['title','caption','description']){
+     const u=l[k]??null,v=r[k]??null;
+     if(u===v){data.fields[k]={equal:true};continue}
+     const clean=t=>typeof t!=='string'?null:t.replace(/(?:https?:\/\/[^\s\[\]|<>]+|vk1\.[\w.-]+|access_token\s*=\s*\S+)/gi,'[скрыто]').slice(0,2000);
+     data.fields[k]={equal:false,lengths:[u?.length??null,v?.length??null],values:[clean(u),clean(v)],...(typeof u==='string'&&typeof v==='string'?{diff:differenceText(u,v)}:{})};
+   }
+   if(x.type==='link')data.sameButton=[l.button?.url===r.button?.url,l.button?.action?.url===r.button?.action?.url];
+   report.push(data);
+ }
+ return report;
+}
+async function checked120(a,b,except){
+ const first=await anchor120(a),second=await anchor120(b);
+ const info=pair120(a,b,except,{first,second});
+ if(first||second){
+   info.anchor=[!!first?.ok,!!second?.ok];
+   if(!first?.ok||!second?.ok)info.problems.push('не подтверждено архивное вложение');
+ }
+ if(a&&b&&Array.isArray(a.attachments)&&Array.isArray(b.attachments)&&(first||info.problems.length))info.evidence=evidence120(a,b);
+ return info;
+}
+
 const plainUrls=s=>s.match(/https?:\/\/[^\s\[\]|<>]+/gu)||[];
 const sameSeq=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 function differenceText(left,right){
@@ -479,7 +557,7 @@ function differenceText(left,right){
  else d.problem='текст';
  return d;
 }
-function attachmentDelta(a,b){
+function attachmentDelta(a,b,proof={}){
  const changes=[],presentation=[];
  const x=a??[],y=b??[];
  if(!Array.isArray(x)||!Array.isArray(y))return {changes:['неполные вложения'],presentation};
@@ -488,16 +566,22 @@ function attachmentDelta(a,b){
    const l=captureAttachment(x[i]),r=captureAttachment(y[i]),name='№ '+(i+1)+' ';
    const label=name+(l.type||'неизвестно')+' ';
    if(!l.type||!r.type||!l.info||!r.info){changes.push(label+'нет данных');continue}
-   if(l.type!==r.type){changes.push(name+'тип '+l.type+' / '+r.type);continue}
+   const mixed=l.type!==r.type;
+   const known=proof.first?.ok&&proof.second?.ok&&proof.first.i===i&&proof.second.i===i;
+   if(mixed&&!(known&&[l.type,r.type].every(t=>['video','clip'].includes(t)))){changes.push(name+'тип '+l.type+' / '+r.type);continue}
    if(l.owner!==r.owner){changes.push(label+'owner_id');continue}
    if(l.id!==r.id){changes.push(label+'id');continue}
-   const lval=x[i][l.type],rval=y[i][l.type];
+   const lval=x[i][l.type],rval=y[i][r.type];
+   if(mixed)presentation.push(name+'видео и клип с совпавшими реквизитами');
    if(l.info!==r.info){
-     if(['photo','video','clip'].includes(l.type)){
+     if(l.type==='link')linkDelta120(lval,rval,label,changes,presentation);
+     else if(['photo','video','clip'].includes(l.type)){
        for(const key of attachmentFields.get(l.type).split(' ')){
          const before=lval[key]??null,after=rval[key]??null;
          if(before===after)continue;
          const tag=label+key;
+         if(['video','clip'].includes(l.type)&&key==='description'&&empty(before)&&empty(after)){presentation.push(tag+' пустое описание');continue}
+         if(mixed&&key==='title'&&((proof.first.auto&&empty(after))||(proof.second.auto&&empty(before)))){presentation.push(tag+' стандартное название клипа');continue}
          if(l.type==='photo'&&key==='text'&&(before==null||before==='')&&(after==null||after==='')){
            presentation.push(tag+' пустая подпись');continue;
          }
@@ -521,7 +605,7 @@ function attachmentDelta(a,b){
  }
  return {changes,presentation};
 }
-function pair119(a,b,except){
+function pair120(a,b,except,proof={}){
  const problems=[],formats=[];
  if(!a||!b||a.is_deleted||b.is_deleted)return {problems:['не найден в обоих ответах'],formats};
  if(a.id!==b.id||a.owner_id!==-CLIENT||b.owner_id!==-CLIENT)problems.push('номер или стена');
@@ -530,7 +614,7 @@ function pair119(a,b,except){
  if(text.problem)problems.push(text.problem);
  if(text.format)formats.push(text.format);
  if(a.edited!=null&&b.edited!=null&&a.edited!==b.edited)problems.push('дата правки');
- const media=attachmentDelta(a.attachments,b.attachments);
+ const media=attachmentDelta(a.attachments,b.attachments,proof);
  problems.push(...media.changes);formats.push(...media.presentation);
  const left=classify(a,except),right=classify(b,except);
  if(left.decision!=='plan')problems.push('лента · '+left.note);
@@ -538,7 +622,7 @@ function pair119(a,b,except){
  if(left.word!==right.word||left.review!==right.review||left.price!==right.price)problems.push('условия отбора');
  return {problems,formats,text,dates:[a.date,b.date],counts:[a.attachments?.length||0,b.attachments?.length||0]};
 }
-async function direct119(call,ids,notify,phase,size){
+async function direct120(call,ids,notify,phase,size){
  const direct=new Map();
  for(let i=0;i<ids.length;i+=size){
    const part=ids.slice(i,i+size);
@@ -552,17 +636,17 @@ async function direct119(call,ids,notify,phase,size){
  }
  return direct;
 }
-function stable119(a,b){
+function stable120(a,b){
  if(!a||!b||a.is_deleted||b.is_deleted)return false;
  return a.id===b.id&&a.owner_id===b.owner_id&&a.date===b.date&&a.text===b.text&&a.edited===b.edited&&
    a.from_id===b.from_id&&a.post_type===b.post_type&&!!a.is_pinned===!!b.is_pinned&&!!a.marked_as_ads===!!b.marked_as_ads&&
    !!a.copy_history===!!b.copy_history&&Array.isArray(a.attachments??[])&&Array.isArray(b.attachments??[])&&
    !compareAttachments((a.attachments??[]).map(captureAttachment),(b.attachments??[]).map(captureAttachment)).reason;
 }
-async function audit119(call,except,notify){
+async function audit120(call,except,notify){
  let feed;
  for(let attempt=0;attempt<2;attempt++){
-   try{feed=await feed119(call,except,notify);break}
+   try{feed=await feed120(call,except,notify);break}
    catch(e){if(!(e instanceof UnstableFeed)||attempt)throw e;notify('Стена изменилась. Проверяем с начала.')}
  }
  const {rows,targets,counts,total,seen}=feed;
@@ -576,7 +660,7 @@ async function audit119(call,except,notify){
    if(r.decision==='keep')continue;
    if(r.decision==='plan'){r.candidate=true;ids.push(r.id)}
  }
- const direct=await direct119(call,ids,notify,'Сверка по номеру',20);
+ const direct=await direct120(call,ids,notify,'Сверка по номеру',20);
  const retry=[];
  for(const r of rows){
    if(r.id===DONE){
@@ -586,7 +670,7 @@ async function audit119(call,except,notify){
    }
    if(!r.candidate)continue;
    const a=targets.get(r.id),b=direct.get(r.id);
-   r.detail=pair119(a,b,except);
+   r.detail=await checked120(a,b,except);
    // Keep diagnostic material in the local export only. Never copy raw attachment URLs.
    if(b&&typeof b.text==='string'&&b.text!==a.text)r.detail.directText=b.text;
    if(b&&r.detail.problems.length&&Array.isArray(a.attachments)&&Array.isArray(b.attachments)){
@@ -603,31 +687,31 @@ async function audit119(call,except,notify){
      r.detail.media=[a.attachments.map(describe),b.attachments.map(describe)];
    }
    if(r.history==='изменена')r.detail.problems.push('изменилась сохранённая копия');
-   if(r.detail.problems.length||r.detail.formats.length)retry.push(r.id);
+   if(r.detail.anchor||r.detail.problems.length||r.detail.formats.length)retry.push(r.id);
  }
  let second,again;
  if(retry.length){
    notify('Перепроверяем спорные записи по свежей ленте.');
-   second=await feed119(call,except,s=>notify('Повторная сверка. '+s));
+   second=await feed120(call,except,s=>notify('Повторная сверка. '+s));
    check(second.total===total&&sameSeq([...seen],[...second.seen]),'Состав стены изменился между проверками. Нужна новая сверка.');
    const oldRows=new Map(rows.map(r=>[r.id,r]));
    for(const r of second.rows){
      if(r.decision==='plan'&&!oldRows.get(r.id)?.candidate&&r.id!==DONE)throw new UnstableFeed('Появился новый кандидат № '+r.id+'. Нужна новая сверка.');
    }
-   again=await direct119(call,retry.slice().reverse(),notify,'Повтор по спорным номерам',10);
+   again=await direct120(call,retry.slice().reverse(),notify,'Повтор по спорным номерам',10);
  }
  for(const r of rows){
    if(!r.candidate)continue;
    const a=targets.get(r.id),b=direct.get(r.id),d=r.detail;
    if(second){
      const fresh=second.targets.get(r.id);
-     if(!stable119(a,fresh)||classify(fresh,except).decision!=='plan')d.problems.push('изменилась лента между чтениями');
+     if(!stable120(a,fresh)||classify(fresh,except).decision!=='plan')d.problems.push('изменилась лента между чтениями');
      if(again.has(r.id)||retry.includes(r.id)){
        const repeat=again.get(r.id);
        d.repeated=true;
-       if(!stable119(b,repeat))d.problems.push('нестабильный ответ по номеру');
+       if(!stable120(b,repeat))d.problems.push('нестабильный ответ по номеру');
        if(fresh&&repeat){
-         const twice=pair119(fresh,repeat,except);
+         const twice=await checked120(fresh,repeat,except);
          if(twice.problems.length)d.problems.push(...twice.problems);
        }
      }
@@ -642,16 +726,17 @@ async function audit119(call,except,notify){
    head.items.every((p,i)=>p.owner_id===-CLIENT&&p.id===first[i]),'Начало стены изменилось. Нужна новая сверка.');
  const plan=rows.filter(r=>r.decision==='plan'),unclear=rows.filter(r=>r.decision==='check'),candidates=rows.filter(r=>r.candidate);
  check(plan.every(r=>r.verified&&r.date<CUT&&r.id!==DONE&&!except.has(r.id)&&!permanent.includes(r.id)&&!nineIds.includes(r.id)),'Нарушена защита списка.');
- const stats={total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
+ const watched=rows.filter(r=>anchors[r.id]);
+ const stats={special:watched.filter(r=>r.verified&&r.detail?.repeated&&r.detail.anchor?.every(Boolean)).length,total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
  const summary=['Прочитано '+total+'. По условиям отбора '+stats.candidates+'. Подтверждено '+stats.plan+'.',
  'Из прежних вошло в отбор '+stats.old+'. За октябрь и ноябрь '+stats.octNov+'. Других ранних '+stats.other+'.',
- 'Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
+ 'Из 7 ранее спорных подтверждено '+stats.special+'. Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
  'Повторно проверено '+stats.repeated+'. Подтверждено с отличиями оформления '+stats.formatted+'. Всего требуют проверки '+stats.check+'.'].join('\n');
  return {rows,stats,counts,summary};
 }
 
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={comparePost,capturePost,pair119,attachmentDelta,stable119,differenceText,linkText,classify,validateIds,audit119,excludes,permanent,expected,cases,CUT,OCT,reviewIds,wordOf,UnstableFeed};return;
+ module.exports={checked120,anchor120,comparePost,capturePost,pair120,attachmentDelta,stable120,differenceText,linkText,classify,validateIds,audit120,excludes,permanent,expected,cases,CUT,OCT,reviewIds,wordOf,UnstableFeed};return;
 }
 const el=id=>document.getElementById(id),bridge=window.vkBridge;
 let stopped=false,busy=false,result='',next=0;
@@ -693,10 +778,10 @@ async function run(e){
    show('Ожидаем разрешение вк на чтение стены…');
    const auth=await timed(bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall'}),90000);
    guard();check(auth?.access_token,'Доступ вк не подтверждён.');
-   const {rows,stats,counts,summary}=await audit119(session(auth.access_token),except,show);
+   const {rows,stats,counts,summary}=await audit120(session(auth.access_token),except,show);
    guard();check(el('skip').value===input,'Список исключений изменился.');
    const extra=[...except].filter(id=>!window.LIST.keep.includes(id));
-   result=['вк · 1.19 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   result=['вк · 1.20 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
    el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'Подтверждено',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
    el('details').hidden=false;show(summary);
  }catch(e){reset();show(e instanceof Halt?e.message:'Сверка не завершена. Проверьте доступ вк и повторите позже.')}
@@ -706,7 +791,7 @@ el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку
 el('skip').oninput=()=>{reset();show('Нужна новая сверка.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-119.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.download='VK-120.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
