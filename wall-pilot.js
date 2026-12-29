@@ -463,7 +463,7 @@ function linkText(s){
    return raw;
  });
 }
-const anchors=Object.freeze({"106519":{"i":9,"kind":"link","hash":"0d1bdca821e61e1ab306cb25594baad8c7124361e9427f83fb612f7fe87d4851"},"121260":{"i":3,"kind":"link","hash":"6c53f3dff6045c417ac790dc9c2ad1e4c6cb51b070118277f018f20405eaba55"},"123313":{"i":1,"kind":"link","hash":"6298b896b7612a9968fb1353fe421e88c43eaeffa5574fff628e5304e5038848"},"123598":{"i":1,"kind":"link","hash":"5cc50f8f6c0b01a30dde566e6919c9000cefb94a6870ce33a6b81b41d427cfea"},"135235":{"i":0,"kind":"video","hash":"a145011cac79cd95ba571b9a0f4a146738bdeff3c8beae778442e403bf3ccad9","autoTitle":"721a5ee5355ed8c3dcbb7e6adf5aa45c64d890794972232f9212d01ad5844978"},"136794":{"i":0,"kind":"video","hash":"a2a4c3ee2014a19903d742e8ccd505d92ec0c9448405cee8532c6c1feb2312da","autoTitle":"c1cdccf604fc79bfc41c17be88f09f081671c9399b9012bd7f047f9b91f82c78"},"139648":{"i":0,"kind":"video","hash":"391e5c2c1cb055601cc8cd1fbfcb2a593de6b4638d6958e8e85a8395c6123992","autoTitle":"2091c003c388b575f8ebcc5553f175042d3f18a5ec5208b62cee5227a1f8b295"}});
+const anchors=Object.freeze({"106519":{"i":9,"kind":"link","hash":"0d1bdca821e61e1ab306cb25594baad8c7124361e9427f83fb612f7fe87d4851"},"121260":{"i":3,"kind":"link","hash":"6c53f3dff6045c417ac790dc9c2ad1e4c6cb51b070118277f018f20405eaba55"},"123313":{"i":1,"kind":"link","hash":"6298b896b7612a9968fb1353fe421e88c43eaeffa5574fff628e5304e5038848"},"123598":{"i":1,"kind":"link","hash":"5cc50f8f6c0b01a30dde566e6919c9000cefb94a6870ce33a6b81b41d427cfea"},"135235":{"i":0,"kind":"video","hash":"a145011cac79cd95ba571b9a0f4a146738bdeff3c8beae778442e403bf3ccad9","autoTitle":"721a5ee5355ed8c3dcbb7e6adf5aa45c64d890794972232f9212d01ad5844978","localized":"09500d3dd191fbc2263f2f1f4828c9f38d2515f22a4dfdf1f6b7f374da85bfbd","full":"f36174bd3ac54cd3f57584e8c0c64c44f8c8773ebf8a56f8255b81d55bbb85a2","preview":"d5cf3b3da6c72d8ae1ff355eb4de681b41cb93be042b0263a2e39d0184375eed"},"136794":{"i":0,"kind":"video","hash":"a2a4c3ee2014a19903d742e8ccd505d92ec0c9448405cee8532c6c1feb2312da","autoTitle":"c1cdccf604fc79bfc41c17be88f09f081671c9399b9012bd7f047f9b91f82c78","localized":"a6c0658c40afd25a0742ace67494ff53ee0908b1d823a36f5501cddd11fb7819"},"139648":{"i":0,"kind":"video","hash":"391e5c2c1cb055601cc8cd1fbfcb2a593de6b4638d6958e8e85a8395c6123992","autoTitle":"2091c003c388b575f8ebcc5553f175042d3f18a5ec5208b62cee5227a1f8b295","localized":"cb86dd45f4c21f82be58591748872ac008fed8dddfa9bba96d111c58dc4dfb2a"}});
 const empty=v=>v==null||v==='';
 async function digest120(data){
  const bytes=new TextEncoder().encode(JSON.stringify(data));
@@ -478,8 +478,16 @@ async function anchor120(post){
  if(!allowed||!v)return {ok:false,i:target.i};
  const key=x.type==='link'?[v.url]:[v.owner_id,v.id,v.date,v.duration];
  const ok=await digest120([post.id,target.i,...key])===target.hash;
- const auto=!!(ok&&target.autoTitle&&x.type==='video'&&typeof v.title==='string'&&await digest120([post.id,v.title])===target.autoTitle);
- return {ok,i:target.i,auto};
+ const auto=!!(ok&&target.autoTitle&&x.type==='video'&&typeof v.title==='string'&&[target.autoTitle,target.localized].includes(await digest120([post.id,v.title])));
+ let full=false,preview=false;
+ if(ok&&target.full&&typeof v.description==='string'&&typeof post.text==='string'){
+   const text=linkText(post.text);
+   const links=plainUrls(text),end=v.description.match(/https?:\/\/[^\s]+$/u);
+   if(x.type==='video'&&links.length===1&&end&&end[0]===links[0]&&text.endsWith(links[0]))
+     full=await digest120([post.id,v.description.slice(0,end.index),end[0]])===target.full;
+   if(x.type==='clip')preview=await digest120([post.id,v.description])===target.preview;
+ }
+ return {ok,i:target.i,auto,full,preview};
 }
 function linkDelta120(l,r,label,changes,presentation){
  const target=l.url;
@@ -524,6 +532,7 @@ async function checked120(a,b,except){
  const info=pair120(a,b,except,{first,second});
  if(first||second){
    info.anchor=[!!first?.ok,!!second?.ok];
+   if(anchors[a?.id]?.full)info.clipCheck={sameFullAddress:!!(first?.full||second?.full),knownPreview:!!(first?.preview||second?.preview)};
    if(!first?.ok||!second?.ok)info.problems.push('не подтверждено архивное вложение');
  }
  if(a&&b&&Array.isArray(a.attachments)&&Array.isArray(b.attachments)&&(first||info.problems.length))info.evidence=evidence120(a,b);
@@ -581,6 +590,7 @@ function attachmentDelta(a,b,proof={}){
          if(before===after)continue;
          const tag=label+key;
          if(['video','clip'].includes(l.type)&&key==='description'&&empty(before)&&empty(after)){presentation.push(tag+' пустое описание');continue}
+         if(mixed&&key==='description'&&((proof.first.full&&proof.second.preview)||(proof.second.full&&proof.first.preview))){presentation.push(tag+' подтверждено сокращение, полный адрес совпадает с записью');continue}
          if(mixed&&key==='title'&&((proof.first.auto&&empty(after))||(proof.second.auto&&empty(before)))){presentation.push(tag+' стандартное название клипа');continue}
          if(l.type==='photo'&&key==='text'&&(before==null||before==='')&&(after==null||after==='')){
            presentation.push(tag+' пустая подпись');continue;
@@ -781,7 +791,7 @@ async function run(e){
    const {rows,stats,counts,summary}=await audit120(session(auth.access_token),except,show);
    guard();check(el('skip').value===input,'Список исключений изменился.');
    const extra=[...except].filter(id=>!window.LIST.keep.includes(id));
-   result=['вк · 1.20 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   result=['вк · 1.20.1 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
    el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'Подтверждено',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
    el('details').hidden=false;show(summary);
  }catch(e){reset();show(e instanceof Halt?e.message:'Сверка не завершена. Проверьте доступ вк и повторите позже.')}
@@ -791,7 +801,7 @@ el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку
 el('skip').oninput=()=>{reset();show('Нужна новая сверка.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-120.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.download='VK-1201.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
