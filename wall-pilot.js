@@ -424,7 +424,7 @@ async function historical(p){
  const ok=known?await fingerprint(p)===known[1]:await approved(p);
  return ok?'совпадает':'изменена';
 }
-async function feed118(call,except,notify){
+async function feed119(call,except,notify){
  const seen=new Set(),rows=[],targets=new Map(),counts={};let offset=0,total;
  do{
    const r=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
@@ -449,62 +449,209 @@ async function feed118(call,except,notify){
  }while(offset<total);
  return {rows,targets,counts,total,seen};
 }
-async function audit118(call,except,notify){
- let feed;
- for(let attempt=0;attempt<2;attempt++){
-   try{feed=await feed118(call,except,notify);break}
-   catch(e){if(!(e instanceof UnstableFeed)||attempt)throw e;notify('Стена изменилась. Проверяем с начала.')}
+// Only remove a link wrapper if the caption literally repeats the same full URL.
+// Do not merge shorteners, redirects, different schemes, parameters or arbitrary captions.
+const linkText=s=>s.replace(/\r\n/g,'\n').replace(/\[(https?:\/\/[^\s\[\]|]+)\|([^\r\n\[\]|]+)\]/gu,(raw,url,label)=>url===label?url:raw);
+const plainUrls=s=>s.match(/https?:\/\/[^\s\[\]|<>]+/gu)||[];
+const sameSeq=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+function differenceText(left,right){
+ if(typeof left!=='string'||typeof right!=='string')return {problem:'нет текста в одном ответе'};
+ if(left===right)return {};
+ const x=linkText(left),y=linkText(right);
+ const a=plainUrls(x),b=plainUrls(y);
+ const d={lengths:[left.length,right.length],links:[a.length,b.length],sameTargets:sameSeq(a,b)};
+ if(x===y){
+   d.format=left.replace(/\r\n/g,'\n')===right.replace(/\r\n/g,'\n')?'переносы строк':'оформление той же ссылки';
+   return d;
  }
- const {rows,targets,counts,total,seen}=feed;
- for(const id of reviewIds)if(!seen.has(id))rows.push({id,decision:id===DONE?'done':'check',note:id===DONE?'Удаление подтверждено прежним журналом':'Не найден в ленте из прежних 209'});
- const ids=[...new Set([...targets.keys(),...reviewIds])];
+ let at=0;while(at<x.length&&at<y.length&&x[at]===y[at])at++;
+ d.position=at;
+ const kind=c=>!c?'конец':/\s/u.test(c)?'пробел':/[\p{L}\p{N}]/u.test(c)?'буква или цифра':/[\[\]|]/u.test(c)?'разметка':c.codePointAt(0)<128?'знак':'символ';
+ d.chars=[kind(x[at]),kind(y[at])];
+ const mask=s=>s.replace(/https?:\/\/[^\s\[\]|<>]+/gu,'\u0000');
+ const delink=s=>s.replace(/\[(https?:\/\/[^\s\[\]|]+)\|[^\r\n\[\]|]+\]/gu,'$1');
+ const broad=s=>delink(s).replace(/https?:\/\/[^\s\[\]|<>]+/gu,'').replace(/\s+/gu,' ').trim();
+ if(!d.sameTargets){
+   d.problem=mask(x)===mask(y)?'различается адрес ссылки':broad(x)===broad(y)?'ссылка скрыта или заменена':'текст и адреса ссылок';
+ }else if(delink(x)===delink(y))d.problem='подпись ссылки';
+ else if(x.normalize('NFC')===y.normalize('NFC'))d.problem='кодировка символов';
+ else if(x.replace(/\s+/gu,' ').trim()===y.replace(/\s+/gu,' ').trim())d.problem='пробелы';
+ else d.problem='текст';
+ return d;
+}
+function attachmentDelta(a,b){
+ const changes=[],presentation=[];
+ const x=a??[],y=b??[];
+ if(!Array.isArray(x)||!Array.isArray(y))return {changes:['неполные вложения'],presentation};
+ if(x.length!==y.length)changes.push('число вложений '+x.length+' / '+y.length);
+ for(let i=0;i<Math.min(x.length,y.length);i++){
+   const l=captureAttachment(x[i]),r=captureAttachment(y[i]),name='№ '+(i+1)+' ';
+   const label=name+(l.type||'неизвестно')+' ';
+   if(!l.type||!r.type||!l.info||!r.info){changes.push(label+'нет данных');continue}
+   if(l.type!==r.type){changes.push(name+'тип '+l.type+' / '+r.type);continue}
+   if(l.owner!==r.owner){changes.push(label+'owner_id');continue}
+   if(l.id!==r.id){changes.push(label+'id');continue}
+   const lval=x[i][l.type],rval=y[i][l.type];
+   if(l.info!==r.info){
+     if(['photo','video','clip'].includes(l.type)){
+       for(const key of attachmentFields.get(l.type).split(' ')){
+         const before=lval[key]??null,after=rval[key]??null;
+         if(before===after)continue;
+         const tag=label+key;
+         if(l.type==='photo'&&key==='text'&&(before==null||before==='')&&(after==null||after==='')){
+           presentation.push(tag+' пустая подпись');continue;
+         }
+         if(before===null||after===null){
+           const miss=before===null?' нет в ленте':' нет по номеру';
+           if(l.type==='photo'&&['width','height'].includes(key)&&positive(before??after)){
+             presentation.push(tag+miss);continue;
+           }
+           changes.push(tag+miss);continue;
+         }
+         if(['text','description','title'].includes(key)&&typeof before==='string'&&typeof after==='string'){
+           const diff=differenceText(before,after);
+           if(diff.format){presentation.push(tag+' '+diff.format);continue}
+           changes.push(tag+' · '+diff.problem);continue;
+         }
+         changes.push(tag+' разные значения');
+       }
+     }else changes.push(label+'данные');
+   }
+   if(l.url!==r.url&&!mediaFile.has(l.type))changes.push(label+'адрес');
+ }
+ return {changes,presentation};
+}
+function pair119(a,b,except){
+ const problems=[],formats=[];
+ if(!a||!b||a.is_deleted||b.is_deleted)return {problems:['не найден в обоих ответах'],formats};
+ if(a.id!==b.id||a.owner_id!==-CLIENT||b.owner_id!==-CLIENT)problems.push('номер или стена');
+ if(!positive(a.date)||a.date!==b.date)problems.push('дата публикации');
+ const text=differenceText(a.text,b.text);
+ if(text.problem)problems.push(text.problem);
+ if(text.format)formats.push(text.format);
+ if(a.edited!=null&&b.edited!=null&&a.edited!==b.edited)problems.push('дата правки');
+ const media=attachmentDelta(a.attachments,b.attachments);
+ problems.push(...media.changes);formats.push(...media.presentation);
+ const left=classify(a,except),right=classify(b,except);
+ if(left.decision!=='plan')problems.push('лента · '+left.note);
+ if(right.decision!=='plan')problems.push('по номеру · '+right.note);
+ if(left.word!==right.word||left.review!==right.review||left.price!==right.price)problems.push('условия отбора');
+ return {problems,formats,text,dates:[a.date,b.date],counts:[a.attachments?.length||0,b.attachments?.length||0]};
+}
+async function direct119(call,ids,notify,phase,size){
  const direct=new Map();
- for(let i=0;i<ids.length;i+=20){
-   const part=ids.slice(i,i+20);
+ for(let i=0;i<ids.length;i+=size){
+   const part=ids.slice(i,i+size);
    const arr=items(await call('wall.getById',{posts:part.map(n=>'-'+CLIENT+'_'+n).join(',')}));
    check(Array.isArray(arr),'Нет ответа при сверке по номерам.');
    for(const p of arr){
      check(p?.owner_id===-CLIENT&&part.includes(p.id)&&!direct.has(p.id),'Не совпадает номер или владелец при второй сверке.');
      direct.set(p.id,p);
    }
-   notify('Сверка по номерам. Проверено '+Math.min(ids.length,i+20)+' из '+ids.length+'.');
+   notify(phase+' · '+Math.min(ids.length,i+size)+' из '+ids.length+'.');
  }
+ return direct;
+}
+function stable119(a,b){
+ if(!a||!b||a.is_deleted||b.is_deleted)return false;
+ return a.id===b.id&&a.owner_id===b.owner_id&&a.date===b.date&&a.text===b.text&&a.edited===b.edited&&
+   a.from_id===b.from_id&&a.post_type===b.post_type&&!!a.is_pinned===!!b.is_pinned&&!!a.marked_as_ads===!!b.marked_as_ads&&
+   !!a.copy_history===!!b.copy_history&&Array.isArray(a.attachments??[])&&Array.isArray(b.attachments??[])&&
+   !compareAttachments((a.attachments??[]).map(captureAttachment),(b.attachments??[]).map(captureAttachment)).reason;
+}
+async function audit119(call,except,notify){
+ let feed;
+ for(let attempt=0;attempt<2;attempt++){
+   try{feed=await feed119(call,except,notify);break}
+   catch(e){if(!(e instanceof UnstableFeed)||attempt)throw e;notify('Стена изменилась. Проверяем с начала.')}
+ }
+ const {rows,targets,counts,total,seen}=feed;
+ for(const id of reviewIds)if(!seen.has(id))rows.push({id,decision:id===DONE?'done':permanent.includes(id)?'keep':'check',note:id===DONE?'Обработано по журналу':'Не найден в ленте из прежних 209',absent:true});
+ const ids=[];
  for(const r of rows){
    if(r.brief)continue;
-   const a=targets.get(r.id),b=direct.get(r.id);
-   const dispute=msg=>{r.decision='check';r.note=msg};
+   const a=targets.get(r.id);
+   if(a)r.history=await historical(a);
+   if(r.id===DONE){ids.push(r.id);continue}
+   if(r.decision==='keep')continue;
+   if(r.decision==='plan'){r.candidate=true;ids.push(r.id)}
+ }
+ const direct=await direct119(call,ids,notify,'Сверка по номеру',20);
+ const retry=[];
+ for(const r of rows){
    if(r.id===DONE){
-     if(a||b&&!b.is_deleted)dispute('Ранее обработанный номер вновь виден');
+     const b=direct.get(DONE);
+     if(seen.has(DONE)||b&&!b.is_deleted){r.decision='check';r.note='Ранее обработанный номер появился снова'}
      continue;
    }
-   if(!a||!b||b.is_deleted){dispute('Не подтверждено в обоих ответах вк');continue}
-   r.history=await historical(a);
-   if(a.date!==b.date||a.text!==b.text){dispute('Дата или текст в двух ответах различаются');continue}
-   if(r.history==='изменена'){dispute('Изменились текст или дата с прошлой проверки');continue}
-   if(r.decision==='keep')continue;
-   if(r.decision!=='plan')continue;
-   const other=classify(b,except);
-   if(other.decision!=='plan'){dispute('Проверка по номеру · '+other.note);continue}
-   const diff=compareAttachments(a.attachments?.map(captureAttachment)||[],b.attachments?.map(captureAttachment)||[]);
-   if(diff.reason){dispute(diff.reason);continue}
-   r.verified=true;
+   if(!r.candidate)continue;
+   const a=targets.get(r.id),b=direct.get(r.id);
+   r.detail=pair119(a,b,except);
+   // Keep diagnostic material in the local export only. Never copy raw attachment URLs.
+   if(b&&typeof b.text==='string'&&b.text!==a.text)r.detail.directText=b.text;
+   if(b&&r.detail.problems.length&&Array.isArray(a.attachments)&&Array.isArray(b.attachments)){
+     const describe=att=>{
+       const snap=captureAttachment(att),type=snap.type;
+       if(!type)return {type:'unknown'};
+       const raw=att[type],fields={};
+       if(['photo','video','clip'].includes(type))for(const key of attachmentFields.get(type).split(' ')){
+         const v=raw?.[key];
+         fields[key]=v==null?null:typeof v==='string'?{length:v.length,links:plainUrls(v).length}:typeof v==='number'?v:typeof v;
+       }
+       return {type,id:positive(snap.id)?snap.id:null,owner:signedId(snap.owner)?snap.owner:null,fields};
+     };
+     r.detail.media=[a.attachments.map(describe),b.attachments.map(describe)];
+   }
+   if(r.history==='изменена')r.detail.problems.push('изменилась сохранённая копия');
+   if(r.detail.problems.length||r.detail.formats.length)retry.push(r.id);
+ }
+ let second,again;
+ if(retry.length){
+   notify('Перепроверяем спорные записи по свежей ленте.');
+   second=await feed119(call,except,s=>notify('Повторная сверка. '+s));
+   check(second.total===total&&sameSeq([...seen],[...second.seen]),'Состав стены изменился между проверками. Нужна новая сверка.');
+   const oldRows=new Map(rows.map(r=>[r.id,r]));
+   for(const r of second.rows){
+     if(r.decision==='plan'&&!oldRows.get(r.id)?.candidate&&r.id!==DONE)throw new UnstableFeed('Появился новый кандидат № '+r.id+'. Нужна новая сверка.');
+   }
+   again=await direct119(call,retry.slice().reverse(),notify,'Повтор по спорным номерам',10);
+ }
+ for(const r of rows){
+   if(!r.candidate)continue;
+   const a=targets.get(r.id),b=direct.get(r.id),d=r.detail;
+   if(second){
+     const fresh=second.targets.get(r.id);
+     if(!stable119(a,fresh)||classify(fresh,except).decision!=='plan')d.problems.push('изменилась лента между чтениями');
+     if(again.has(r.id)||retry.includes(r.id)){
+       const repeat=again.get(r.id);
+       d.repeated=true;
+       if(!stable119(b,repeat))d.problems.push('нестабильный ответ по номеру');
+       if(fresh&&repeat){
+         const twice=pair119(fresh,repeat,except);
+         if(twice.problems.length)d.problems.push(...twice.problems);
+       }
+     }
+   }
+   d.problems=[...new Set(d.problems)];
+   if(d.problems.length){r.decision='check';r.note=d.problems.join(' / ')}
+   else {r.verified=true;if(d.formats.length)r.note='Повторно сверено · '+d.formats.join(' / ')}
  }
  const first=[...seen].slice(0,100);
  const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
  check(head?.count===total&&Array.isArray(head.items)&&head.items.length===Math.min(total,100)&&
    head.items.every((p,i)=>p.owner_id===-CLIENT&&p.id===first[i]),'Начало стены изменилось. Нужна новая сверка.');
- const plan=rows.filter(r=>r.decision==='plan'),unclear=rows.filter(r=>r.decision==='check');
+ const plan=rows.filter(r=>r.decision==='plan'),unclear=rows.filter(r=>r.decision==='check'),candidates=rows.filter(r=>r.candidate);
  check(plan.every(r=>r.verified&&r.date<CUT&&r.id!==DONE&&!except.has(r.id)&&!permanent.includes(r.id)&&!nineIds.includes(r.id)),'Нарушена защита списка.');
- const stats={total,plan:plan.length,old:plan.filter(r=>r.prior).length,octNov:plan.filter(r=>r.period==='octNov').length,other:plan.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length};
- const summary=['Прочитано '+total+' публикаций. В списке '+stats.plan+'.',
- 'Из прежних 190 вошло '+stats.old+'. За октябрь и ноябрь '+stats.octNov+'. Других ранних '+stats.other+'.',
- 'Сохранено из 18 исключений '+stats.protected18+'. Отдельно проверить '+stats.check+'.',
- stats.check?'Список предварительный. Сначала разберите расхождения.':'Сверка завершена.'].join('\n');
+ const stats={total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
+ const summary=['Прочитано '+total+'. По условиям отбора '+stats.candidates+'. Подтверждено '+stats.plan+'.',
+ 'Из прежних вошло в отбор '+stats.old+'. За октябрь и ноябрь '+stats.octNov+'. Других ранних '+stats.other+'.',
+ 'Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
+ 'Повторно проверено '+stats.repeated+'. Подтверждено с отличиями оформления '+stats.formatted+'. Всего требуют проверки '+stats.check+'.'].join('\n');
  return {rows,stats,counts,summary};
 }
 
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={classify,validateIds,audit118,excludes,permanent,expected,cases,CUT,OCT,reviewIds,wordOf,UnstableFeed};return;
+ module.exports={comparePost,capturePost,pair119,attachmentDelta,stable119,differenceText,linkText,classify,validateIds,audit119,excludes,permanent,expected,cases,CUT,OCT,reviewIds,wordOf,UnstableFeed};return;
 }
 const el=id=>document.getElementById(id),bridge=window.vkBridge;
 let stopped=false,busy=false,result='',next=0;
@@ -546,11 +693,11 @@ async function run(e){
    show('Ожидаем разрешение вк на чтение стены…');
    const auth=await timed(bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall'}),90000);
    guard();check(auth?.access_token,'Доступ вк не подтверждён.');
-   const {rows,stats,counts,summary}=await audit118(session(auth.access_token),except,show);
+   const {rows,stats,counts,summary}=await audit119(session(auth.access_token),except,show);
    guard();check(el('skip').value===input,'Список исключений изменился.');
    const extra=[...except].filter(id=>!window.LIST.keep.includes(id));
-   result=['вк · 1.18 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
-   el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'В списке',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
+   result=['вк · 1.19 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'Подтверждено',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
    el('details').hidden=false;show(summary);
  }catch(e){reset();show(e instanceof Halt?e.message:'Сверка не завершена. Проверьте доступ вк и повторите позже.')}
  finally{busy=false;controls()}
@@ -559,7 +706,7 @@ el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку
 el('skip').oninput=()=>{reset();show('Нужна новая сверка.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-118.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.download='VK-119.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
