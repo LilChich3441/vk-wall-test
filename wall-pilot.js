@@ -1346,6 +1346,58 @@ async function assess133(call,item,b,c,manual,history){
  if(!fingerprints)return {...reject('Текст, дата или вложения отличаются от контрольных'),permission};
  return {...verdict,permission,fingerprints};
 }
+// Two consecutive, independently validated direct reads are required after a discrepancy.
+// Never retry a write, a denial, a deletion marker or an inconsistent identity.
+function describe1341(a,b){
+ if(!a||!b)return 'В одном из списков нет записи';
+ if(a.is_deleted||b.is_deleted)return 'Получена отметка об удалении';
+ const fields=['id','owner_id','from_id','post_type','date','edited','text','is_pinned','marked_as_ads','can_delete'];
+ const changes=fields.filter(n=>a[n]!==b[n]);
+ if(!!a.copy_history!==!!b.copy_history)changes.push('copy_history');
+ try{
+  const cmp=compareAttachments((a.attachments??[]).map(captureAttachment),(b.attachments??[]).map(captureAttachment));
+  if(cmp.reason)changes.push(cmp.reason);
+ }catch{changes.push('неполное вложение')}
+ return changes.join(', ')||'Различий по основным полям нет';
+}
+async function repeated1341(call,id,need,tell){
+ const trace=[],matches=[];
+ const fail=reason=>({trace,reason});
+ for(let pass=0;pass<(need===2?6:3);pass++){
+  guard();
+  if(pass>0&&!matches.length){
+   const delay=Math.min(5000,pass*1250);
+   tell('№ '+id+' · нет записи в ответе. Повторное чтение через '+Math.ceil(delay/1000)+' с.');
+   await new Promise(resolve=>setTimeout(resolve,delay));guard();
+  }
+  let answer;
+  try{answer=await call('wall.getById',{posts:'-'+CLIENT+'_'+id})}
+  catch(e){
+   guard();if(!(e instanceof ReadError))throw e;
+   const codeOnly=e.message.match(/Код вк \d+\./)?.[0]||'';
+   trace.push('ошибка чтения '+codeOnly);
+   return fail('Ошибка отдельного запроса вк. '+codeOnly);
+  }
+  guard();
+  const list=items(answer);
+  if(!Array.isArray(list)||list.length>1||(!Array.isArray(answer)&&answer?.count!=null&&answer.count!==list.length)){
+   trace.push('некорректный список');return fail('Не совпало число записей в ответе вк.');
+  }
+  if(!list.length){trace.push('пусто');matches.length=0;continue}
+  const x=list[0];
+  if(x?.id!==id||x.owner_id!==-CLIENT){trace.push('чужой номер');return fail('Другой номер или сообщество.')}
+  if(x.is_deleted){trace.push('удалена');return fail('вк вернул отметку об удалении.')}
+  if(x.can_delete!==1&&x.can_delete!==true){
+   trace.push(x.can_delete===0||x.can_delete===false?'отказ':'право не подтверждено');
+   return fail('Отдельное чтение не подтвердило право удаления.');
+  }
+  trace.push('получено');matches.push(x);
+  if(matches.length===need)return {matches,trace};
+ }
+ return fail('вк не вернул запись в нужном числе последовательных ответов.');
+}
+
+
 async function scan133(call,manual,original,history,readEntry,notify,cache){
  const access=await readAccess(call),seen=new Set(),known=new Set(),first=[],rows=[],pending=[];
  let total,offset=0;
@@ -1392,12 +1444,13 @@ async function scan133(call,manual,original,history,readEntry,notify,cache){
   if(verdict.decision==='check'&&retries<300){
    retries++;
    notify('Отдельное чтение № '+id+' · '+(i+1)+' из '+ids.length);
-   const single=async()=>{
-    try{return (await direct120(call,[id],()=>{},'',1)).get(id)}
-    catch(e){guard();if(e instanceof ReadError)return undefined;throw e}
-   };
-   const x=await single(),y=await single();
-   const fresh=await inspect(x,y);
+   const batch=[p,left.get(id),right.get(id)];
+   const blocked=batch.some(q=>q&&(q.is_deleted||q.can_delete!=null&&q.can_delete!==1&&q.can_delete!==true));
+   const reread=blocked?{trace:[],reason:'При первой сверке получена отметка об удалении или отказ в праве.'}:await repeated1341(call,id,2,notify);
+   const [x,y]=reread.matches||[];
+   const fresh=reread.reason?{...row,decision:'check',permission:'unknown',note:reread.reason}:await inspect(x,y);
+   fresh.diagnostics={batch:describe1341(batch[1],batch[2]),reads:reread.trace};
+   if(x&&y)fresh.diagnostics.pair=describe1341(x,y);
    if(fresh.decision==='plan'){
     const freshFlags=new Map();recordFlags(freshFlags,[p,x,y]);
     if([p,x,y].some(q=>q.can_delete!==1&&q.can_delete!==true)||postFlag(freshFlags,id)!=='yes'){
@@ -1521,7 +1574,9 @@ async function exact129(t,id,call){
  check(t.ids[0]===id&&t.index.get(id)===k&&item?.k===k&&item.p.id===id&&before?.id===id&&validKey134(id,k,t.except,t.history)&&
    !entry129(k)&&localStorage.getItem('vk:dec:wall:'+CLIENT+':'+id)===null,'Номер защищён или уже обработан.');
  permitted129(await readAccess(call));checkInput129(t);
- const now=(await direct120(call,[id],()=>{},'',1)).get(id);
+ const freshRead=await repeated1341(call,id,1,note129);
+ check(freshRead.matches?.length===1,freshRead.reason||'Не удалось проверить запись.');
+ const now=freshRead.matches[0];
  check(now&&!now.is_deleted&&(now.can_delete===true||now.can_delete===1)&&now.comments?.count===before.comments?.count,
    'Нет свежего подтверждения прав или изменилось число комментариев.');
  const verdict=await assess133(call,item,before,now,t.except,t.history);
@@ -1624,14 +1679,14 @@ async function erase129(e){
 }
 function export129(e){
  if(!e.isTrusted)return;
- const data=['вк · 1.34 · журнал · '+CLIENT,...audit];
+ const data=['вк · 1.34.1 · журнал · '+CLIENT,...audit];
  try{
    for(const k of plan133.keys()){
      const r=entry129(k);
      if(r)data.push(new Date(r.at).toISOString()+' · № '+r.id+' · '+(r.phase==='ok'?'подтверждено':'результат не подтверждён, повтор запрещён'));
    }
  }catch{data.push('Локальный журнал прочитан не полностью.')}
- downloadText('VK-journal-134.txt',data.join('\n'));
+ downloadText('VK-journal-134-1.txt',data.join('\n'));
 }
 el('proof').oninput=el('agree').onchange=()=>{el('erase').disabled=!confirmed129()};
 el('prepare').onclick=prepare129;
@@ -1677,7 +1732,7 @@ async function init132(){
  await validateIds();
  await validate134();el('journal').disabled=false;el('run').onclick=run132;
  el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
- el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)downloadText('VK-134.txt',['вк · 1.34 · 166540421',JSON.stringify(snapshot.meta),...snapshot.rows.map(r=>JSON.stringify(r))].join('\n'))};
+ el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)downloadText('VK-134-1.txt',['вк · 1.34.1 · 166540421',JSON.stringify(snapshot.meta),...snapshot.rows.map(r=>JSON.stringify(r))].join('\n'))};
  el('filter').onchange=draw132;
  el('skip').value=readSkip124()||'';
  el('skip').oninput=()=>{if(!busy){reset132();show('Выполните сверку с новыми исключениями.')}};
