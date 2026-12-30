@@ -1992,7 +1992,7 @@ function diagText362(copies){
   return {length:s.length,aliases:(s.match(/\[#alias\|/gu)||[]).length,diff:d.problem??d.format??'same',links:d.links,targets:d.sameTargets,position:d.position,chars:d.chars};
  });
 }
-const media362=new Map([["0bb0963fb6d4088dad034f480927a818a987ef3d9482dab2c6f92569dfd0db30",["dd7911a3f6eac3ceb92fd9a5ff161e8026e3d6b76d4db9fefa969ef7c26f6104","8aef6f4b0bc278a4dd24b0c8f3ec0abe495dda6a841c7de73383e3c57c04f2c6"]],["6c2a96899de5e68a69d8138ba069de2bff46d264efc33274349149c11cb666c6",["ac8be54ddfa05676d31d10d9f1f786b69000c6b531779e79c33a7cc0de4109a8","8aef6f4b0bc278a4dd24b0c8f3ec0abe495dda6a841c7de73383e3c57c04f2c6"]]]);
+const media362=new Map([["0bb0963fb6d4088dad034f480927a818a987ef3d9482dab2c6f92569dfd0db30",["dd7911a3f6eac3ceb92fd9a5ff161e8026e3d6b76d4db9fefa969ef7c26f6104","8aef6f4b0bc278a4dd24b0c8f3ec0abe495dda6a841c7de73383e3c57c04f2c6","705ba9c6c5765ec3e25376d576afc716c7d12673c25d42808cba3a8d30500b92"]],["6c2a96899de5e68a69d8138ba069de2bff46d264efc33274349149c11cb666c6",["ac8be54ddfa05676d31d10d9f1f786b69000c6b531779e79c33a7cc0de4109a8","8aef6f4b0bc278a4dd24b0c8f3ec0abe495dda6a841c7de73383e3c57c04f2c6","d79c3d05725abff822aafdb96427a475bb69661fc3c026375ba4f38429f8d763"]]]);
 async function inspectVideo362(rec,ref){
  const parts=rec?.attachments;
  if(!Array.isArray(parts))return {error:'нет перечня'};
@@ -2019,7 +2019,7 @@ async function mediaCheck362(r,copies,flag){
   const reads=await Promise.all(copies.map(q=>inspectVideo362(q,ref)));
   r.video=reads;
   if(!reads.every(a=>a.length===10&&a.photos===9&&a.photoMatch&&a.videos.length===1&&a.videos[0].title&&
-      a.videos[0].owner===-CLIENT&&positive(a.videos[0].id)&&a.videos[0].info&&!a.videos[0].unavailable&&a.seq===reads[0].seq))flag('не подтверждены видео и девять фото');
+      a.videos[0].owner===-CLIENT&&positive(a.videos[0].id)&&a.videos[0].info&&!a.videos[0].unavailable&&a.seq===reads[0].seq&&a.seq===ref[2]))flag('не подтверждены видео и девять фото');
  }
  const media=copies.map(key1261);
  if(!media[0]||!media.every(m=>m===media[0]))flag('расхождение вложений');
@@ -2055,12 +2055,74 @@ async function feed362(call,map,a,say){
 }
 
 
-async function inspect370(call,a,manual,hist,tell){
+// Never infer a missing attachment from the other record. Require two complete
+// single-ID replies when the bulk API omits only the known video.
+async function retryVideo362(call,a,first,second,deny,tell){
+ const diagnostics=new Map();
+ for(const [k,ref] of media362){
+  const p=a.by.get(k);if(!p||deny.has(p.id))continue;
+  const id=p.id, x=first.get(id),y=second.get(id);
+  const h=await Promise.all([p,x,y].map(q=>inspectVideo362(q,ref)));
+  const full=u=>u?.length===10&&u.photos===9&&u.photoMatch&&u.seq===ref[2]&&u.videos.length===1&&u.videos[0].title&&u.videos[0].info&&!u.videos[0].unavailable;
+  const photos=u=>u?.length===9&&u.photos===9&&u.photoMatch&&!u.videos.length;
+  const same=(b,c)=>b&&c&&stable120({...b,attachments:[]},{...c,attachments:[]});
+  const valid=q=>q&&q.id===id&&q.owner_id===-CLIENT&&q.date===p.date&&!q.is_deleted&&!q.is_pinned&&!q.copy_history&&!q.marked_as_ads&&
+    (q.can_delete===true||q.can_delete===1)&&q.post_type==='post'&&(q.from_id==null||q.from_id===-CLIENT);
+  if(!full(h[0])||!h.some(photos)||!h.every(u=>full(u)||photos(u))||![p,x,y].every(valid)||!same(x,y))continue;
+  const trace={initial:h.map(u=>u.length),reads:[],confirmed:false};
+  diagnostics.set(k,trace);
+  let prior=null;
+  for(let n=0;n<5;n++){
+   guard();tell('№ '+id+' · отдельно сверяем видео, чтение '+(n+1)+' из 5.');
+   await new Promise(resolve=>setTimeout(resolve,1200+n*600));guard();
+   const answer=new Map();
+   try{await read135(call,[id],answer,deny)}catch(e){guard();trace.reads.push('error');break}
+   const q=answer.get(id);
+   if(!q||!valid(q)||!same(q,x)||!same(q,y)){trace.reads.push('conflict');break}
+   const u=await inspectVideo362(q,ref);
+   if(photos(u)){trace.reads.push(9);prior=null;continue}
+   if(!full(u)||[x,y].some(t=>t.attachments.length===10&&!stable120(normalizeVideo130(t),normalizeVideo130(q)))){
+     trace.reads.push('changed');break;
+   }
+   trace.reads.push(10);
+   if(prior){
+    if(!stable120(normalizeVideo130(prior),normalizeVideo130(q)))break;
+    first.set(id,prior);second.set(id,q);trace.confirmed=true;break;
+   }
+   prior=q;
+  }
+ }
+ return diagnostics;
+}
+async function twoVideos362(call,map,a,say){
+ const read=async offset=>{
+  guard();
+  const raw=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
+  check(positive(raw?.count)&&Array.isArray(raw.items)&&raw.items.length<=100,'Нет ответа о стене.');
+  for(const p of raw.items){
+   check(p?.owner_id===-CLIENT&&positive(p.id),'Не совпала стена.');
+   if(offset===0&&p.is_pinned)a.pinned.push(p);
+   const k=map.get(p.id);if(media362.has(k)&&!a.by.has(k))a.by.set(k,p);
+  }
+  return raw.count;
+ };
+ say('Сверяем закреп и две записи с видео…');
+ const size=await read(0),start=Math.max(0,10100+size-12068);
+ for(const offset of [start,start-90,start+90,10100]){
+  if(a.by.size===2)break;
+  if(offset>=0&&offset<size)await read(offset);
+ }
+ check(a.by.size===2,'Не найдены обе записи. Нужна сверка 370.');
+}
+
+
+async function inspect370(call,a,manual,hist,tell,pair=false){
  check(review370.size===370&&await digest120([...review370])===sum370,'Список 370 не совпал с контрольным.');
  const permit=await readAccess(call);
  const ids=[...a.by.values()].map(p=>p.id),denied=new Set();
  const one=await direct120(call,ids,tell,'Дополнительные записи',20,denied);
  const two=await direct120(call,ids.filter(id=>!denied.has(id)).reverse(),tell,'Повторная сверка 370',15,denied);
+ const videoAttempts=await retryVideo362(call,a,one,two,denied,tell);
  const latest=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
  check(Array.isArray(latest?.items)&&latest.items.length&&latest.items.every(p=>p?.owner_id===-CLIENT&&positive(p.id)),'Нет ответа о закрепе.');
  const first=pin370(a.pinned),last=pin370(latest.items.filter(p=>p.is_pinned));
@@ -2071,8 +2133,10 @@ async function inspect370(call,a,manual,hist,tell){
  const rows=[];
  for(const [k,[expected,hold]] of review370){
   guard();
+  if(pair&&!media362.has(k))continue;
   const p=a.by.get(k),id=p?.id;
   const r={id:id??null,key:k,date:p?.date??null,hold,problems:[],permission:'unknown'};
+  if(videoAttempts.has(k))r.videoRetry=videoAttempts.get(k);
   rows.push(r);
   if(!p){r.problems.push('нет в ленте');r.status=hold?'keep':'check';continue}
   const x=one.get(id),y=two.get(id),copies=[p,x,y];
@@ -2110,16 +2174,16 @@ async function inspect370(call,a,manual,hist,tell){
  }
  const counts={match:0,check:0,keep:0};
  for(const r of rows)counts[r.status]++;
- return {version:"1.36.2",group:CLIENT,at:new Date().toISOString(),role:access.role,wall:access.wall,pins:last.pins,pinStable,unresolved:last.indirect,counts,rows};
+ return {version:"1.36.2",videoCheck:true,group:CLIENT,at:new Date().toISOString(),role:access.role,wall:access.wall,pins:last.pins,pinStable,unresolved:last.indirect,counts,rows};
 }
 function summary370(d){
  const c=d.counts;
  return 'Дополнительные 370 · совпадений '+c.match+', сохранить '+c.keep+', уточнить '+c.check+'. В очередь удаления они не добавлены.';
 }
-async function only370(e){
+async function only370(e,pair=false){
  if(!e.isTrusted||busy||ticket||armed||snapshot)return;
  busy=true;stopped=false;el('stop370').disabled=false;
- el('run').disabled=el('skip').disabled=el('all370').disabled=el('only370').disabled=true;
+ el('run').disabled=el('skip').disabled=el('all370').disabled=el('video362').disabled=el('only370').disabled=true;
  const say=t=>{el('stat370').textContent=t};
  try{
   el('save370').disabled=true;
@@ -2131,20 +2195,20 @@ async function only370(e){
   const a={by:new Map(),pinned:[]};
   const keys=await Promise.all(window.LIST.keep.map(lookup129));
   const map=new Map(window.LIST.keep.map((id,i)=>[id,keys[i]]));
-  await feed362(call,map,a,say);
-  const d=await inspect370(call,a,own,hist,say);guard();
+  if(pair)await twoVideos362(call,map,a,say);else await feed362(call,map,a,say);
+  const d=await inspect370(call,a,own,hist,say,pair);guard();
   check(input===el('skip').value&&saved===readSkip124()&&hist.key===journal().key,'Изменились исключения или журнал.');
-  const save=()=>{try{downloadText('VK-136-2-370.txt',JSON.stringify(d))}catch{say('Не удалось скачать отчёт. Нажмите «Сохранить 370 TXT».')}};
-  say(summary370(d));el('save370').onclick=x=>{if(x.isTrusted&&!busy)save()};el('save370').disabled=false;save();
+  const save=()=>{try{downloadText(pair?'VK-136-2-video.txt':'VK-136-2-370.txt',JSON.stringify(d))}catch{say('Не удалось скачать отчёт. Нажмите «Сохранить сверку TXT».')}};
+  say(pair?'Сверка видео · совпало '+d.counts.match+' из 2. Отчёт сохраните локально.':summary370(d));el('save370').onclick=x=>{if(x.isTrusted&&!busy)save()};el('save370').disabled=false;save();
  }catch(err){say(err instanceof Halt?err.message:'Не удалось завершить сверку 370.')}
- finally{busy=false;el('stop370').disabled=true;el('run').disabled=el('skip').disabled=el('all370').disabled=el('only370').disabled=false}
+ finally{busy=false;el('stop370').disabled=true;el('run').disabled=el('skip').disabled=el('all370').disabled=el('video362').disabled=el('only370').disabled=false}
 }
 
 
 async function run132(e,combined=false){
  if(!e.isTrusted||busy)return;
  busy=true;stopped=false;reset132();el('stat370').textContent=combined?'Общая сверка идёт. Ход проверки ниже.':'';
- el('save370').disabled=el('only370').disabled=el('all370').disabled=true;el('stop370').disabled=false;el('run').disabled=el('skip').disabled=true;el('stop').disabled=false;
+ el('save370').disabled=el('video362').disabled=el('only370').disabled=el('all370').disabled=true;el('stop370').disabled=false;el('run').disabled=el('skip').disabled=true;el('stop').disabled=false;
  try{
   const input=el('skip').value,saved=readSkip124(),previous=journal();
   const manual=excludes(window.LIST,input+' '+(saved||''));
@@ -2171,15 +2235,15 @@ async function run132(e,combined=false){
   if(prepared&&navigator.locks?.request){extra135=buildExtra135(data,cache,manual,input,previous,saved);el('queue135').disabled=!extra135}
   guard();report135(true);
  }catch(err){reset132();el('stat370').textContent='';show(err instanceof Halt?err.message:'Не удалось завершить сверку. Повторите позже.')}
- finally{busy=false;el('all370').disabled=false;el('only370').disabled=!!snapshot;el('stop370').disabled=true;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true}
+ finally{busy=false;el('all370').disabled=false;el('video362').disabled=el('only370').disabled=!!snapshot;el('stop370').disabled=true;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true}
 }
 async function init132(){
  if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){show('Откройте приложение № '+APP+' внутри вк.');return}
  await timed(bridge.send('VKWebAppInit'),15000);
  await validateIds();
  await validate134();el('journal').disabled=false;el('run').onclick=e=>run132(e,false);
- el('all370').onclick=e=>run132(e,true);el('only370').onclick=only370;
- el('all370').disabled=el('only370').disabled=false;
+ el('all370').onclick=e=>run132(e,true);el('only370').onclick=e=>only370(e);el('video362').onclick=e=>only370(e,true);el('video362').disabled=false;
+ el('all370').disabled=el('video362').disabled=el('only370').disabled=false;
  el('stop370').onclick=e=>{if(e.isTrusted&&busy){stopped=true;el('stat370').textContent='Останавливаю сверку…'}};
  el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
  el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)report135(false)};
