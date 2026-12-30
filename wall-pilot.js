@@ -1369,12 +1369,106 @@ async function run132(e){
  }catch(err){reset132();show(err instanceof Halt?err.message:'Не удалось завершить сверку. Повторите позже.')}
  finally{busy=false;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true}
 }
+// Separate evidence collection. Never modifies the control list or the journal.
+const selected1321=new Set(["02a8d88e23cc4e53d7b6ede9718872c33be0319173472bac43400ba6b446c32e","02b7b5613853984c929f7e94f6d0c599e34c3ca98a486609ff1b97945817e862","02b9cabd02f002ca287cfb14841f006514b125037b807885fad343676a33ca1b","02ef94666904532cb7d0929bb5e5b836927d0b015860e71a767409771702bff5","04cc24e002855934be999306c0a7a35f8808ca7be20dd54052080982c1863657","05899a789a0064b2d439bf8f946244bbbcedbed8099ba405769c338d422f9359","0855b350f1d61644a647d18ac8db47c5b60be6ffd7145e4ac17cd371aa9c3015","08bee28312f95b39b79516dd058a6820fb3b3966bf5a8bcf7b0d74f5108864ba","0941604d01439faa06ae23f1b066c23aa49c91874c6977ecfc7aa65ec88f9f42","0976c963c2c9bab9107186f799d904cdb46374af0777b453f6adb9eebc4dccf8","09955dfa9ea222059bb042e726e8118df147fbd07928eec810e7ec40fc8b77b3","0acb36602d1fbd00ead905152860314944a10d65771dc3d85041208e224d633b","0b7e091241ef61a5366f747e7b2393b2e822c1a59cfd569ffcd5a3fab664c75c","0d828d2e815391e47b7bc293f80b14dd001618775d177a51aa62cf14292c8efa","135670f44b99059f30130896f8d5b897def411e378dbb8fd9d12a2cbe58289b0","13b66dba3621d13c31521a1fa764cdc5b2e4405d1d79b0d3de0402c80a735c7c","18af49a2cec28a2678c5a997f33b498b4f36e6ae188c6795e47661963d0e9cdd","1917a8f8b25a9ecd4fbf8d49c605263064e785d70851e4be7d59ef10b2a3c23d","1a27a4952117d4bc0c452d97552884b54446653721b8648af37f3744e6a98d6b","1c2769684f20caa5cdd451b9ed18bf334b4b181e0e5fef2e9283966e4de2e556","1ce756efcc103e0f1b74ce60449426c779940ad915643db4f9a411e048fdcc99","1cfca700d158318c8a6da6041f7c551e54683e36b6070c85da8e7480245e1a31","1f9f876d1f2e982f402c35ce723204c1f0b6e0f57ee2a93e19f92684781158f6","216d9577fbcf7ef623cb673f08196a7fa49a574e73934a1a8991b6dc7d432783","23250e4dc6a925733c71f22a86b60f9bf9acd35a0ba696d9fd91a5266cdf73aa","253ef7f2b028f343277c1a01d848743dbbec0620036b0572dbfe88a981b198d4","25d75f28f91c5f208cf01c6d9c7d6bd7355ba39e4c1f3db39e1e176c1d97d1fc","26df16f20200b4ed79a44a293761d7038dbc7379ba52ab45a799c8b0b0e1cc05","271a05d8a802275d96aa67ae3d573ef3d3f681c5a3ff1008a4af33cf79b2e112","280bd9d517281717d691f62ae4d76dfab7bb7ee49e4d31403a482a4d4eabd042","292037227e12b8f4b4c176821d4b3c9615657b8246159ea19c4fd01109145be3","32e13a812b763e4e9c085e5fffb2f70659b865ea5736c158e727deb1c236d108","33a69d5eef9f06c6b9fc65b9006d98df6703f9782f89871a00bd15e57f503698","33ac1a1667dfa8a571212cab55fde906b42febe144a3424994182ddcbd74cfed","389a26306aea8db0dc6262b0a6cb6d6798e4995a1b0f36dd2e8937f094ead5a3","396ffc901806d54dc15988d57f459ca9beb1812e33375cd3b463c570f39d8d63","3aaa7e4126ea456d9a2c02f91596fdd013d884f5d4bf5def532ff12722f5ff41","3b4ad3c1c20a2e14809d85d016e5e78947d446684790f691e17a21711572919b","3e820a78be4e0c27a87d8da0b7a60de83e59f6a771262b69e38a8c0b67a63ccb","3fbca07ef123098e8552db1fbcc6a5ee112684817ff06e7931c7d99dc48f3722","429c1e317272779e55a7c61f5ec60c329a36889aa56c94321b3bb0cd6712bc2f","44ec64ee49688543477db413208d387fd269a774fbb665b1bb8fbbc0dead1e62","45a16397d2827a21d9c0301e67042336fe39cf8eedd4576a74aea6033c85d461","464df412658de8c6a7765e2c1808c5c579c4288ca8bc67bd7a8011ce354021cf","4f3ea1f74c5937b50bd75be2faf46c5be886e1bc0854212d84d6e6a4261b457d","52e5e3a34b760bee01fecc85bfafb5ae2fbc7a7817cd6d4927aadaf6a803c5c6","54ca7c54f3f0a6ccc3aa641012df8455be1ebc57681d3c3e25a0b08293831749","58d9c4ac012fcf97de75a97d375558e43314420ae02909090ef3debbbaeae64d","592c76eba4d3aa445b8ac41ebbf7b936883161ca3ad61dd1b5d105b23343a83f","6010a6f54adf0e886362517b3b51085d0dad83df983cac138da890890609792a","6062dec288708c920276253f63c1dcb0d63d1e34bb86a0beecbf8b50f818efb7","620a96c59685381f20ed7c71506dfcb605b32339c9fcda43fe58f319525dcb08","66c41bb3ac9d9cfdbad1991cafe2caca408c083b7e2e4a0adaeb691d674f330e","6d8f9cb58fdaae9bf31e3d1cef42fa8a19535084852361cd128564e32fa33c76","6db73c5dff956eeca8756f4f66450e821a3fc8b76a8da316128fa16dee9b30db","6f95b9121b8a35b833f5b8ba6f2e2169ae57b7dcb7982d199c1d3ea63b003522","7443015cfe2b7b627e18f294b7de3870b26efd4e428f7e39ed3039c28ca9da7a","75e551744c211e8edd2287a876816470670a64cff363d5fd424cc9df3551282a","77160102a6779483f0bc1f8d740af7c74ccf62814b1880d619b39966108b80f5","7826d0c8b1d50173d94754d79f13a893afd9b5b111002f12d45859382e85c477","82e653f315ee189d218266674f14f62330e8b73c59f4621d733a2e847d93dbf7","83cb36cfd0df88f35dee9c5c9722f3b88a80c58a7ce34f875f34d3942f2425ea","853244cd3ac0dabe0db5c13a73bb4b9586fe7a641cc5a69e11dae8cf6cb4dc67","88d36641c2f35a86cef955cb1431b06d3ce4a5293cebc45d3b967d077d97d574","89f75ab4381328684883ae2a554965919cdfbe0d16f4a512bc58e0b4b8abe1fc","8b0f8c36b48f412fb30d062d02f8336e69487e376243b48697f247330be6b34d","8f24515ec20a6c225847ad9c1246e683ea2cec2e1bbdd61c4f8a6ce3d2bfd74e","8f31dcc30deb2ff0001dd13a4f8981fc87c329c16f512614431b20bf33e2c77c","8f87c8040bf70c2d057922aa35b2b0f7a27f1bbc209e5afeb47643c0b0432490","917fd202f235ebd8464832f736091a6b848fc32641df3a18f720196faba60f53","921a00c71b58257837ab33da1de0c9f18049911e557426ed9aa3bd24c3673dcc","921eba27a43f3e58144fcb41ddf9ae5d2f80c66b3432dc9a146c08afd7d305c1","948627d0bf874212b34c816b39465b3646a9adb90edd96fbfb64e406f2c9fa63","95795633eb3bbff22e07aa55c35d38b957f7c9c3881f05eb91d7af51b1990771","98552e38d2e119b26f1c5ab16d195c1f20c432dc657c8ff298ef64aea8c89ef2","9bb8260b2f30096fe3cde2bc3507451f167ed6226e08dcea185f3c408e932936","9e1f0c40dd30aa0aa8e92daa204a6d82676332bdc71004d3fa16727af6f2ce50","a0b3653358096b6d9a8dd1aaa32b1b926b0531b7c673aea079ae8419011126c5","a0bdb7420d1a71253417a9123a1b8c5b630e62995fba19701f8a0f097e76ffa0","a44b592894b224d1279e1724434180a6211783ce053914a290089dd2c9992ab2","a5e947d7e42463c971a81e5d60e8a608de3bca780912e4630aedc46e6e8bdff8","a64c334eddb5509243e7c5c53b4cc3b19edb774404bcf639823ce5053745bba9","a835e55c6c4747017baf9549d63b199eea0f7c8315d3bc4d919fa68020cb00ae","aaa3a167331d24bd304d477886ce66dabe0d7c7bffb5cc814e70e15311bc16e8","aaf834728e2d49205bae6e6c1990799533e50ce3f3a9cd26900271b01e7e1b89","ab31deffb81997da1b94b88053423bc3ef35a6e2d1934b1b3b2cffab15ee0e93","ac7202560128d0909afb1ae22ca5f31f4e9f4b208563f1a19ed7fd2771a2ebe8","ad723bff0b96e9d383bc1763341247afca9076dd3a99761b02e9e50830a0c45b","addcbd20a0335c9adb775b0b5bf07a386a0941fd2acb988c0355c67c2319eb42","ae36226e5138026fc77551ca76d640b36fa6ae68f7a0bed024e24c355baf92d9","af15b245236d76bbb4465175f444f0a37e1d40de349d22060a369527970fe286","b082e7c03c3f45aa704c424907a48ccc25de7a557b3dc3731e6a755074d4e24b","b1c16467cdb11ba5839c73ee75ef5f48c2b568f128c5e14fce6fd2a94226c46f","b2a13c7dd1c4e75e05abf64ad8a20760f36f129b4c6042f78914d1664e1492b6","b35bed4ff636f48c09f699c30f62ea078e609c56753aa62ae44b3c8b431f444e","b61657c3fbb3fa0b146f00e0f2a4d9677b47138d9c9348502a0a7616c8a346d4","b7d390fdca41068e093b9f8a34375f605c2b119a1193434f33a1ae65b69be3d9","b94a951a9b10720e3e695bd2f9e67109234b0fee3b5679eb5eb725daaaf9ded8","b9d2b9d79627674934e1710429c7b586a9031f44771987a5c609f6c4dc964f3b","c0b7cd787c392ed619de5e3009cbb104505af745dc0c1b7ee2ecc3003eccbe54","c2f72420bdc7823f913ff61dd82611104131afff0fe2a23f41bd686c22fe09d6","c3120ffcdf05acc9136ecf68352e78d6e694c61bf5f6525f29c495696adb8282","ca781f4c838090afd50317a459df9762cfd9dcc0d01b3bf7fe3e1cfe29eb2400","d0b94472b010102ed9f936670d678f0999ffb082421323b91c02b1ac15d7406b","d362293271cda922d1d43ddd40f04954eec08a25f02d58ef8320f476ac43efc3","d3b4f2af257d6d6f6edf92620333ce7833f155fb1e9d2a744a2f9e8ab871713e","d438c6717b6c91c526a963f687dbb3a71566bb219a36c863d13263b5cbeac0fc","db2386a8a4cb571fbc047a019ee56fc03c44a5c8ca558f5f10715d9bf0c9728a","db7efdc9564b4b8c0506ddfa754de13fac969a656a3f0e9ad3694780de8e7999","dca8d60e1f6aebb0dd2b2957dc75a0ba52654d879390acf1a98f2437b5290987","dcd6be5ab064ab637ef64f84ff68efe2867257c178f57f098ae6888df758ba17","dd8e90966ac42bcf18f5fa19a83851dc670cec29a9ed2704dc8503b8d97cc8b0","e20ab0498a60e6631de8c5757651ed45e9bfaf1c8805a5bf8722e47b8316796b","e3273715f0fcf6971e6e4f8d8d97bb3162e0327a36b9d2c8d07651f32ba531ff","e4ab8c00eabfd318cf1d5cba5e4bbea4e2e82503d6ec3043a1a220ceb37cfb5b","e60fb22e4dd184e74ef4d1940a004c595d9591b4edc46084ad6990f2b85a0f6f","e64738c1590c4bd480c6f5046a873234be90fa2ad0331b32ba2a85d351791e4e","e926bb8fbff13000403e8c1b2e6573271319f023caa6fb618e233cc9d431ab65","ea592a4390c810fca0e0cd7564599f5420ff0204c90f76f4ec6b8286e7725fc2","eb579ef003c5db18059b26596cd6027fc60c4a25e331f6fd6e87418dce955e31","f126c52f9eb1292855d973262a80b42f8a56287e81daec19b625e14e267f941a","f59ff550478b5146f26161f67eeb33b4c58211ff884c59bbc05462c71824a691","f82c273ea95bb22dedfcafb4bec73fc83dd987aebe4d322f6c156d5660466e95","f83b80a75a65010f0489975d89af40b7994cbe19297b4809575607c2c8d74b42","fcf44bde925f81c8abbcf948c2dbb242db541f1c988462c6dc3e062426e2258b","fdbb87edb59279dcff84ec65cb1786accd906e1c187d95642803ed90c9797216","fe627ec7eeae09cb447bb6c0e3ffe8c8ce83b2e5e1a50c0b2af917eb959f86dc"]);
+let diagnostic1321=null;
+const tell1321=s=>{el('status127').textContent=s};
+async function capture1321(post,id,manual){
+ if(!post)return null;
+ check(post.owner_id===-CLIENT&&post.id===id,'Не совпадает стена или номер записи.');
+ const f=new Map();recordFlags(f,[post]);
+ const attachments=Array.isArray(post.attachments??[])?await Promise.all((post.attachments||[]).map(async a=>{
+  const c=captureAttachment(a);
+  return {type:c.type||'unknown',owner:signedId(c.owner)?c.owner:null,id:positive(c.id)?c.id:null,
+   info:c.info?await digest120(c.info):null,link:typeof c.url==='string'?await digest120(c.url):null};
+ })):null;
+ const body=typeof post.text==='string'?post.text:null;
+ const flags={id,owner:post.owner_id,date:positive(post.date)?post.date:null,edited:positive(post.edited)?post.edited:null,
+  kind:post.post_type==='post'?'post':'other',author:post.from_id==null?'omitted':post.from_id===-CLIENT?'community':'other',
+  pin:!!post.is_pinned,ad:!!post.marked_as_ads,repost:!!post.copy_history,deleted:!!post.is_deleted,
+  permission:postFlag(f,id),text:body,media:attachments};
+ const checkRule=classify({...post,attachments:[]},manual);
+ return {...flags,rule:checkRule.decision,reason:checkRule.note};
+}
+async function scan1321(call,manual,history,notify){
+ const access=await readAccess(call),seen=new Set(),top=[],targets=new Map();
+ let total,offset=0;
+ do{
+  guard();
+  const page=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
+  total??=page?.count;
+  check(positive(total)&&page.count===total&&Array.isArray(page.items)&&page.items.length&&page.items.length<=100&&offset+page.items.length<=total,'Изменился состав стены.');
+  const keys=await Promise.all(page.items.map(t=>lookup129(t?.id)));
+  for(const [i,p] of page.items.entries()){
+   check(p?.owner_id===-CLIENT&&positive(p.id)&&!seen.has(p.id),'Повтор номера или другая стена.');
+   if(top.length<100)top.push(p.id);seen.add(p.id);
+   const k=keys[i];
+   if(!selected1321.has(k))continue;
+   const prior=refs127.has(k)?entry129(k):null;
+   const locked=!!(history.blocked.has(p.id)||prior||manual.has(p.id)||blocked132.has(k)||excluded128.has(k));
+   targets.set(p.id,{p,k,locked});
+  }
+  offset+=page.items.length;notify('Читаю стену · '+offset+' из '+total+'. Найдено '+targets.size+' из 127.');
+ }while(offset<total);
+ const ids=[...targets.keys()];
+ const rounds=[],errors=[];
+ for(let n=0;n<2;n++){
+  const map=new Map();
+  for(const [i,id] of (n?ids.slice().reverse():ids).entries()){
+   guard();notify('Проверка по одному номеру · проход '+(n+1)+' из 2 · '+(i+1)+' из '+ids.length+' · № '+id);
+   try{map.set(id,(await direct120(call,[id],()=>{},'',1)).get(id))}
+   catch(err){guard();if(!(err instanceof ReadError))throw err;errors.push({id,round:n+1});if(errors.length>10)throw new Halt('Нет устойчивой связи с вк. Повторите проверку позже.')}
+  }
+  rounds.push(map);
+ }
+ const rows=[];
+ for(const id of ids){
+  const {p,k,locked}=targets.get(id),posts=[p,...rounds.map(r=>r.get(id))];
+  const reads=await Promise.all(posts.map(q=>capture1321(q,id,manual)));
+  const f=new Map();recordFlags(f,posts);
+  const flags=postFlag(f,id);
+  const review=locked||!reads.every(a=>a&&a.rule==='plan'&&!a.deleted)||flags!=='yes';
+  rows.push({id,key:k,locked,permission:flags,reads,review});
+ }
+ const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
+ check(head?.count===total&&Array.isArray(head.items)&&head.items.length===top.length&&head.items.every((p,i)=>p.owner_id===-CLIENT&&p.id===top[i]),'Изменилась стена. Повторите проверку.');
+ const rights=accessSummary(combineAccess(access,await readAccess(call)),rows);
+ const foundKeys=new Set(rows.map(t=>t.key));
+ return {meta:{version:'1.32.1',group:CLIENT,total,found:rows.length,missing:[...selected1321].filter(k=>!foundKeys.has(k)),rights,errors,at:new Date().toISOString()},rows};
+}
+async function begin1321(e){
+ if(!e.isTrusted||busy||el('go127').disabled)return;
+ busy=true;stopped=false;diagnostic1321=null;reset132();
+ el('go127').disabled=el('save127').disabled=el('run').disabled=el('skip').disabled=true;el('stop127').disabled=false;
+ try{
+  const prior=journal(),input=el('skip').value,saved=readSkip124();
+  excludes(window.LIST,input+' '+(saved||''));
+  const manual=new Set((input+' '+(saved||'')).split(/[\s,;]+/).filter(Boolean).map(Number));
+  tell1321('Ожидаем разрешение вк…');
+  const token=await accessToken(),call=session(token,new Map());
+  const data=await scan1321(call,manual,prior,tell1321);guard();
+  check(input===el('skip').value&&saved===readSkip124()&&prior.key===journal().key,'Изменился журнал или список исключений.');
+  const doc=['вк · 1.32.1 · 127 · 166540421',JSON.stringify(data.meta),...data.rows.map(x=>JSON.stringify(x))].join('\n');
+  check(!doc.includes(token)&&!/access_token=|vk1\.[a-zA-Z0-9_-]{80}/iu.test(doc),'В тексте обнаружены закрытые данные. Выгрузка остановлена.');
+  diagnostic1321=doc;el('save127').disabled=false;
+  tell1321('Найдено '+data.rows.length+' из 127. Получено три чтения по '+data.rows.filter(t=>t.reads.every(a=>a&&!a.deleted)).length+' записям. Сохраните отчёт для сравнения.');
+ }catch(err){tell1321(err instanceof Halt?err.message:'Не удалось собрать отчёт.')}
+ finally{busy=false;el('go127').disabled=el('run').disabled=el('skip').disabled=false;el('stop127').disabled=true}
+}
+async function init1321(){
+ check(selected1321.size===127&&await digest120([...selected1321])==='9fdaf769c832dad3e76f5d964dc793bbdf09a7b1d5de37422b7676acff85ec18'&&[...selected1321].every(k=>(refs127.has(k)||extra132.has(k))&&!blocked132.has(k)&&!excluded128.has(k)),'Проверьте контрольные номера.');
+ el('go127').onclick=begin1321;el('go127').disabled=false;
+ el('stop127').onclick=()=>{stopped=true;tell1321('Останавливаю сверку…')};
+ el('save127').onclick=e=>{if(e.isTrusted&&!busy&&diagnostic1321)downloadText('VK-132-127.txt',diagnostic1321)};
+}
+
+
 async function init132(){
  if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){show('Откройте приложение № '+APP+' внутри вк.');return}
  await timed(bridge.send('VKWebAppInit'),15000);
  await validateIds();
  check(await digest120(config132)===checksum132&&extra132.size===2464&&excluded128.size===80&&await digest120([...excluded128])==='ab9f1990e31e7b7191927e74d291567997c98499e6fa8757f94690c13415fa57'&&refs127.size===2898&&await digest120([...refs127].map(([k,v])=>[k,...v]))==='6d6d12889b1ae030dcea9c70f6c5a1bfb6ddbfb61128975417ddb928d2a6abd2','Повреждены контрольные списки.');
- el('run').onclick=run132;
+ await init1321();el('run').onclick=run132;
  el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
  el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)downloadText('VK-132.txt',['вк · 1.32 · 166540421',JSON.stringify(snapshot.meta),...snapshot.rows.map(r=>JSON.stringify(r))].join('\n'))};
  el('filter').onchange=draw132;
