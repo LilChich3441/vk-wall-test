@@ -9,15 +9,26 @@
 header{color:var(--muted);font-size:13px}h1{font-size:22px;line-height:1.3;margin:10px 0}p{margin:8px 0}
 section{padding:16px;border:1px solid var(--rule);border-radius:14px;background:var(--light);margin:18px 0}
 button,input{font:inherit;border:1px solid var(--rule);border-radius:9px;padding:10px 14px}input{width:100%;margin:6px 0 12px}
-button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run{color:#fff;background:var(--accent);border-color:transparent}
+button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run,#rights{color:#fff;background:var(--accent);border-color:transparent}
 button:disabled{opacity:.52;cursor:default}#status,pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:550;margin:12px 0}
 small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{cursor:pointer;font-weight:600}pre{max-height:350px;overflow:auto;font:14px/1.5 system-ui}
 h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
 </style></head>
 <body>
-<header>МногоПутешественники · № 166540421 · 1.25</header>
+<header>МногоПутешественники · № 166540421 · 1.26</header>
 <h1>Проверка записей до 1 ноября 2026 года</h1>
 <p>Приложение только читает стену. Удаление постов и фотографий отключено.</p>
+<section aria-labelledby="accessTitle">
+<h2 id="accessTitle" style="margin:0">Права текущего аккаунта</h2>
+<p>Быстрая проверка роли, разрешения приложения и пяти постов за 2024–2026 годы. Записи остаются на стене.</p>
+<button id="rights" disabled>Проверить права без удаления</button>
+<button id="stopRights" hidden>Остановить проверку</button>
+<p id="rightsInfo" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+<button id="rightsSave" disabled>Сохранить проверку прав TXT</button>
+<small>В этом файле только дата, роль, доступ приложения и результаты по номерам. «Нет данных» означает, что вк не сообщил право. При полной сверке ниже проверяются все отобранные посты.</small>
+</section>
+<h2>Полная сверка</h2>
+
 <section><strong>До 1 января 2026</strong><p>Все посты, кроме защищённых. Ключевое слово не требуется.</p>
 <strong>С 1 января по 31 октября 2026</strong><p>Только записи со словами «анонс», «цена», «стоимость», «запись», «ссылка», «записаться» или «регистрация». Учитываются склонения, включая «по ссылке». Границы дат по Москве.</p>
 <details><summary>Что сохраняем в обоих периодах</summary>
@@ -37,5 +48,5 @@ h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(
 <option value="words">Отбор за январь по октябрь</option></select>
 <pre id="report"></pre></section>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js?v=125"></script><script src="reviewed.js?v=125"></script>
-<script src="wall-pilot.js?v=125"></script></body></html>
+<script src="list.js?v=126"></script><script src="reviewed.js?v=126"></script>
+<script src="wall-pilot.js?v=126"></script></body></html>
