@@ -867,6 +867,123 @@ const final=rows.filter(r=>r.decision==='plan');
  return {rows,stats,counts,summary,targets,direct,seen};
 }
 
+const sourceHash='0628a8c4a2f91571ed512e7b12fe8b7607ab5bd0044d8a806488d12c122ccdef';
+async function selectFollow1261(file){
+ const reason='Выберите исходный VK-126.txt от 30 декабря, 13:07 мск. Для другого отчёта нужна отдельная сверка.';
+ check(file&&file.size===6951368,reason);
+ const bytes=await file.arrayBuffer();
+ const fingerprint=Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ check(fingerprint===sourceHash,reason);
+ const lines=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim().split(/\r?\n/);
+ const [{stats,extra},...rows]=lines.slice(6).map(s=>JSON.parse(s));
+ check(stats.total===12278&&stats.plan===2635&&extra.length===0,reason);
+ const review=rows.filter(r=>r.decision==='check'&&!r.absent);
+ const present=new Set(rows.filter(r=>!r.absent).map(r=>r.id));
+ const missing=[...approved123.keys()].filter(n=>!present.has(n));
+ check(review.length===363&&missing.length===18,reason);
+ return [...review.map(({id,date,text})=>({id,date,text})),...missing.map(id=>({id,absent:true}))];
+}
+function key1261(p){
+ if(!p||p.is_deleted)return null;
+ if(!Array.isArray(p.attachments??[]))return null;
+ const keys=[];
+ for(const a of p.attachments??[]){
+   const q=captureAttachment(a);
+   if(!q.type||!q.info)return null;
+   if(['video','clip'].includes(q.type))keys.push(['video',q.owner,q.id]);
+   else if(['link','donut_link'].includes(q.type))keys.push([q.type,q.url]);
+   else if(signedId(q.owner)&&positive(q.id))keys.push([q.type,q.owner,q.id]);
+   else keys.push([q.type,q.info]);
+ }
+ return JSON.stringify(keys);
+}
+function reportOne1261(old,feed,first,last,except){
+ const id=old.id;
+ const reads=[feed,first,last];
+ const present=reads.filter(p=>p&&!p.is_deleted);
+ const f=new Map();recordFlags(f,present);
+ const observed=postFlag(f,id);
+ const permission=!present.length?'missing':present.length<3?(observed==='no'?'no':'unknown'):observed;
+ const keys=reads.map(key1261);
+ const sameMedia=!!keys[0]&&keys.every(k=>k===keys[0]);
+ const sameText=!!feed&&typeof feed.text==='string'&&reads.every(p=>p?.text===feed.text);
+ const directStable=!!first&&!!last&&stable120(first,last);
+ const current=present.map(p=>classify(p,except));
+ const protect=current.find(q=>q.decision==='keep');
+ const decisions=current.map(q=>q.decision);
+ const issues=[];
+ if(old.absent)issues.push(present.length?'Ранее отсутствовавший номер появился':'По-прежнему не найден');
+ if(present.length!==3)issues.push('Ответов с записью '+present.length+' из 3');
+ if(protect)issues.push('Сохранить · '+protect.note);
+ if(present.length===3){
+   if(!old.absent&&(old.text!==feed.text||old.date!==feed.date))issues.push('Изменение с отчёта 1.26');
+   if(!sameText)issues.push('Разный текст');
+   if(!sameMedia)issues.push('Вложения различаются или неполны');
+   if(!directStable)issues.push('Ответы по номеру различаются');
+   if(current.some(r=>r.decision==='check'))issues.push('Ограничение по записи или вложению');
+   if(!old.absent&&reads.some(p=>p.date!==old.date))issues.push('Дата не совпадает');
+ }
+ if(permission!=='yes')issues.push('Нет подтверждения права');
+ return {id,previous:old.absent?'absent':'review',permission,observed,
+   present:reads.map(p=>!!p&&!p.is_deleted),sameMedia,sameText,directStable,decisions,
+   note:issues.join(' / ')||'Номера вложений, текст и даты совпали. Оставить на проверке',
+   textChanged:present.filter(p=>!old.absent&&typeof p.text==='string'&&p.text!==old.text).map(p=>p.text).filter((t,i,arr)=>arr.indexOf(t)===i)};
+}
+async function followAudit1261(call,targets,except,notify){
+ const ids=targets.map(t=>t.id);
+ check(ids.length===381&&new Set(ids).size===381&&ids.every(positive),'Список допроверки повреждён.');
+ const firstAccess=await readAccess(call);
+ const selected=new Set(ids),found=new Map();
+ const feed=await feed120(async(method,params)=>{
+   const page=await call(method,params);
+   for(const p of page?.items||[])if(selected.has(p.id))found.set(p.id,p);
+   return page;
+ },except,notify);
+ const first=await direct120(call,ids,notify,'Первая проверка по номерам',20);
+ const last=await direct120(call,[...ids].reverse(),notify,'Повторная проверка',10);
+ const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
+ check(head?.count===feed.total&&Array.isArray(head.items)&&head.items.length===Math.min(feed.total,100)&&
+   head.items.every((p,i)=>p.owner_id===-CLIENT&&p.id===[...feed.seen][i]),'Состав стены изменился во время проверки.');
+ const access=combineAccess(firstAccess,await readAccess(call));
+ const rows=targets.map(t=>reportOne1261(t,found.get(t.id),first.get(t.id),last.get(t.id),except));
+ const rights=accessSummary(access,rows);
+ const absent=rows.filter(r=>r.previous==='absent'&&!r.present.some(Boolean)).length;
+ const summary=['Отдельно проверено 363 спорных и 18 отсутствовавших номеров.',
+   'Из 18 по-прежнему не найдены '+absent+'.',
+   'Права по 363 спорным записям',describeAccess(accessSummary(access,rows.filter(r=>r.previous==='review'))),
+   'Основной список не изменён.'].join('\n');
+ return {rights,summary,rows,total:feed.total};
+}
+let followResult='';
+async function startFollow1261(e){
+ if(!e.isTrusted||busy||el('followFile').disabled||!el('followFile').files?.length)return;
+ const file=el('followFile').files[0];
+ el('followFile').value='';
+ stopped=false;busy=true;followResult='';
+ el('run').disabled=el('rights').disabled=el('followFile').disabled=el('followSave').disabled=el('skip').disabled=true;
+ el('followStop').hidden=false;
+ const notice=s=>{el('followInfo').textContent=s};
+ try{
+   notice('Проверяем исходный отчёт на этом устройстве…');
+   const targets=await selectFollow1261(file);guard();
+   const input=el('skip').value;
+   const except=excludes(window.LIST,input+' '+(previous||''));
+   check(readSkip124()===previous,'Обновите список дополнительных исключений.');
+   notice('Ожидаем разрешение вк…');
+   const call=session(await accessToken(),new Map());
+   const {rights,summary,rows,total}=await followAudit1261(call,targets,except,notice);
+   guard();check(el('skip').value===input&&readSkip124()===previous,'Изменены дополнительные исключения.');
+   const clean=rows.map(({textChanged,...r})=>({...r,...(textChanged.length?{textChanged}:{})}));
+   followResult=['вк · 1.26.1 · 166540421 · '+new Date().toISOString(),JSON.stringify({rights,total,sourceHash}),...clean.map(r=>JSON.stringify(r))].join('\n');
+   notice(summary);el('followSave').disabled=false;
+ }catch(error){notice(error instanceof Halt?error.message:'Не удалось завершить дополнительную сверку.')}
+ finally{
+   busy=false;el('followStop').hidden=true;
+   el('rights').disabled=el('followFile').disabled=el('skip').disabled=false;
+   el('run').disabled=!journalReady;
+ }
+}
+
 const sampleIds=[163441,162250,148479,134239,104104];
 function groupRole(data){
  const arr=Array.isArray(data)?data:data?.groups;
@@ -948,7 +1065,7 @@ async function quickRights(e){
  if(!e.isTrusted||busy||el('rights').disabled)return;
  busy=true;stopped=false;
  el('rights').disabled=el('run').disabled=el('skip').disabled=el('save').disabled=true;
- el('stopRights').hidden=false;
+ el('stopRights').hidden=false;el('followFile').disabled=true;
  showRights('Ожидаем разрешение вк…');
  try{
    const flags=new Map(),call=session(await accessToken(),flags);
@@ -971,7 +1088,7 @@ async function quickRights(e){
    el('rightsSave').disabled=false;
  }catch(error){showRights(error instanceof Halt?error.message:'Не удалось проверить права. Проверьте вход в вк.')}
  finally{
-   busy=false;el('stopRights').hidden=true;
+   busy=false;el('stopRights').hidden=true;el('followFile').disabled=!journalReady;
    el('rights').disabled=el('skip').disabled=false;
    el('run').disabled=!journalReady;el('save').disabled=!result;
  }
@@ -1367,7 +1484,7 @@ async function match123(p){
    (p.attachments?.length??0)===ref[1]&&await fingerprint(p)===ref[0];
 }
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={classify,wordOf,excludes,validateIds,cases,CUT,YEAR,permanent,reviewIds,approved123,mediaArchive124,audit120,groupRole,wallScope,recordFlags,postFlag,combineAccess,accessSummary};return;
+ module.exports={classify,wordOf,excludes,validateIds,cases,CUT,YEAR,permanent,reviewIds,approved123,mediaArchive124,audit120,groupRole,wallScope,recordFlags,postFlag,combineAccess,accessSummary,reportOne1261};return;
 }
 const el=id=>document.getElementById(id),bridge=window.vkBridge;
 let stopped=false,busy=false,result='',next=0;
@@ -1399,7 +1516,7 @@ function journal(){
 }
 async function run(e){
  if(!e.isTrusted||busy||el('run').disabled)return;
- busy=true;stopped=false;reset();showRights('Проверяем права вместе со стеной…');el('rights').disabled=true;
+ busy=true;stopped=false;reset();el('followFile').disabled=true;showRights('Проверяем права вместе со стеной…');el('rights').disabled=true;
  el('skip').disabled=el('run').disabled=true;el('stop').disabled=false;
  try{
    const input=el('skip').value;
@@ -1425,7 +1542,7 @@ async function run(e){
    result=['вк · 1.26 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,extra,rights}),...clean.map(r=>JSON.stringify(r))].join('\n');
    value={rows:clean};el('details').hidden=false;el('filter').value='plan';draw();show(summary);
  }catch(err){reset();showRights('Полная проверка не завершена.');show(err instanceof Halt?err.message:'Сверка не завершена. Проверьте соединение и доступ к вк.')}
- finally{busy=false;el('rights').disabled=false;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true;el('save').disabled=!result}
+ finally{busy=false;el('followFile').disabled=false;el('rights').disabled=false;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true;el('save').disabled=!result}
 }
 el('stopRights').onclick=()=>{stopped=true;showRights('Останавливаю проверку…')};
 el('rightsSave').onclick=e=>{if(e.isTrusted&&!busy&&rightsResult)downloadText('VK-rights-126.txt',rightsResult)};
@@ -1447,7 +1564,10 @@ async function init(){
  check(window.reviewedVK?.length===109&&approved123.size===316&&mediaArchive124.size===316,'Не все контрольные списки загружены.');
  el('rights').onclick=quickRights;el('rights').disabled=false;
  previous=readSkip124();el('skip').value=previous||'';
- journal();journalReady=true;el('run').onclick=run;el('run').disabled=false;
+ journal();journalReady=true;
+ el('followFile').disabled=false;el('followFile').onchange=startFollow1261;
+ el('followStop').onclick=()=>{stopped=true;el('followInfo').textContent='Останавливаю сверку…'};
+ el('followSave').onclick=e=>{if(e.isTrusted&&!busy&&followResult)downloadText('VK-126-1-extra.txt',followResult)};el('run').onclick=run;el('run').disabled=false;
  show('Можно начинать. Для проверки оставьте приложение открытым.');
 }
 init().catch(err=>show(err instanceof Halt?err.message:'Не удалось подготовить сверку. Проверьте доступ к локальному журналу и обновите страницу.'));
