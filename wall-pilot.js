@@ -1672,8 +1672,8 @@ function report135(auto){
   const rows=snapshot.rows.concat(snapshot.announcements);
   const text=['вк · 1.36 · 166540421',JSON.stringify(snapshot.meta),...rows.map(r=>JSON.stringify(r))].join('\n');
   if(snapshot.meta.review370){
-    downloadText('VK-136-1-all.txt',text.replace('вк · 1.36 · 166540421','вк · 1.36.1 · 166540421'));
-    status.textContent='Общий отчёт VK-136-1-all.txt запрошен. Если загрузка не началась, нажмите «Сохранить отчёт TXT».';
+    downloadText('VK-136-2-all.txt',text.replace('вк · 1.36 · 166540421','вк · 1.36.2 · 166540421'));
+    status.textContent='Общий отчёт VK-136-2-all.txt запрошен. Если загрузка не началась, нажмите «Сохранить отчёт TXT».';
     return;
   }
   downloadText('VK-136.txt',text);
@@ -1966,6 +1966,95 @@ function pin370(pinned){
  }
  return {pins,links:[...ids].sort((a,b)=>a-b),indirect:[...indirect]};
 }
+// Compare every response with its own immutable archive fingerprint.
+function unwrap362(text){
+ return text.replace(/\[#alias\|([^\r\n\[\]|]+)\|(https?:\/\/[^\s\[\]|<>\\]+)\]/gu,(raw,label,url)=>{
+   const bare=url.replace(/^https?:\/\//,'');
+   const prefix=label.endsWith('...')?label.slice(0,-3):label.endsWith('…')?label.slice(0,-1):'';
+   if(!bare||bare.split('/')[0].includes('@'))return raw;
+   if(label===bare||label===url||prefix.length>=7&&bare.startsWith(prefix)&&prefix.length<bare.length)return url;
+   return raw;
+ });
+}
+async function text362(q,expected){
+ if(await fingerprint(q)===expected)return 'exact';
+ const s=unwrap362(q.text),alias=s!==q.text;
+ if(alias&&await fingerprint({...q,text:s})===expected)return 'alias';
+ if(s.includes('\\\\')&&!/https?:\/\/[^\s\[\]|]*\\/u.test(s)&&await fingerprint({...q,text:s.replace(/\\\\/gu,'\\')})===expected)return alias?'alias+escape':'escape';
+ return 'changed';
+}
+function diagText362(copies){
+ const base=copies[0]?.text;
+ return copies.map(q=>{
+  const s=q?.text;
+  if(typeof s!=='string'||typeof base!=='string')return null;
+  const d=differenceText(base,s);
+  return {length:s.length,aliases:(s.match(/\[#alias\|/gu)||[]).length,diff:d.problem??d.format??'same',links:d.links,targets:d.sameTargets,position:d.position,chars:d.chars};
+ });
+}
+const media362=new Map([["0bb0963fb6d4088dad034f480927a818a987ef3d9482dab2c6f92569dfd0db30",["dd7911a3f6eac3ceb92fd9a5ff161e8026e3d6b76d4db9fefa969ef7c26f6104","8aef6f4b0bc278a4dd24b0c8f3ec0abe495dda6a841c7de73383e3c57c04f2c6"]],["6c2a96899de5e68a69d8138ba069de2bff46d264efc33274349149c11cb666c6",["ac8be54ddfa05676d31d10d9f1f786b69000c6b531779e79c33a7cc0de4109a8","8aef6f4b0bc278a4dd24b0c8f3ec0abe495dda6a841c7de73383e3c57c04f2c6"]]]);
+async function inspectVideo362(rec,ref){
+ const parts=rec?.attachments;
+ if(!Array.isArray(parts))return {error:'нет перечня'};
+ const sequence=[],photos=[],videos=[];
+ for(const a of parts){
+  const type=a?.type,x=a?.[type];
+  if(!['photo','video','clip'].includes(type)||!plain(x))return {error:'другой тип',length:parts.length};
+  sequence.push([type,x.owner_id,x.id]);
+  if(type==='photo'){photos.push([x.owner_id,x.id]);continue}
+  const fields={};
+  for(const name of ['title','description','duration','date','platform']){
+    const v=x[name];
+    fields[name]=v===undefined?'missing':v===null?'null':v===''?'empty':typeof v==='string'?'str:'+v.length+':'+(await digest120(v)).slice(0,16):typeof v==='number'?v:typeof v;
+  }
+  videos.push({type,owner:signedId(x.owner_id)?x.owner_id:null,id:positive(x.id)?x.id:null,fields,
+   title:typeof x.title==='string'&&await digest120(x.title)===ref[1],info:!!attachmentInfo(type,x),
+   unavailable:!!(x.is_private||x.blocked||x.is_deleted||x.restriction)});
+ }
+ return {length:parts.length,photos:photos.length,photoMatch:await digest120(photos)===ref[0],videos,seq:await digest120(sequence)};
+}
+async function mediaCheck362(r,copies,flag){
+ const [p,x,y]=copies, ref=media362.get(r.key);
+ if(ref){
+  const reads=await Promise.all(copies.map(q=>inspectVideo362(q,ref)));
+  r.video=reads;
+  if(!reads.every(a=>a.length===10&&a.photos===9&&a.photoMatch&&a.videos.length===1&&a.videos[0].title&&
+      a.videos[0].owner===-CLIENT&&positive(a.videos[0].id)&&a.videos[0].info&&!a.videos[0].unavailable&&a.seq===reads[0].seq))flag('не подтверждены видео и девять фото');
+ }
+ const media=copies.map(key1261);
+ if(!media[0]||!media.every(m=>m===media[0]))flag('расхождение вложений');
+ else r.media=await digest120([p.id,media[0]]);
+ if(!stable120(x,y)){
+   if(ref&&x&&y&&stable120(normalizeVideo130(x),normalizeVideo130(y)))r.emptyDescription=true;
+   else {flag('расхождение ответов по номеру');r.difference=describe1341(x,y)}
+ }
+}
+// Page hints are only an optimization. Verify each ID and read the rest if the wall shifted.
+async function feed362(call,map,a,say){
+ const visited=new Set(),pages=[627,719,888,1094,1186,1321,1450,1548,1655,1794,1926,2037,2137,2238,2353,2457,2575,2687,2777,2874,2998,3194,3326,3419,3537,3642,3744,3837,3945,4073,4189,4325,4420,4537,4650,4757,4866,4970,5071,5168,5308,5454,5556,5689,5783,5878,5994,6137,6227,6359,6456,6612,6722,6849,6953,7124,7273,7704,8062,9004,9127,9264,9372,9480,9569,9660,9757,9845,9949,10089,10374,10538,11049,11298,11622,11822,11923];
+ let count=0;
+ const read=async offset=>{
+  guard();
+  const raw=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
+  check(positive(raw?.count)&&Array.isArray(raw.items)&&raw.items.length<=100,'Не удалось получить часть стены.');
+  if(!count)count=raw.count;
+  for(const p of raw.items){
+    check(p?.owner_id===-CLIENT&&positive(p.id),'Не совпала стена.');
+    const k=map.get(p.id);
+    if(visited.has(p.id))continue;
+    visited.add(p.id);
+    collect370(a,p,k);
+  }
+  say('Сверка по номерам · найдено '+a.by.size+' из 370.');
+ };
+ await read(0);
+ for(const offset of pages){if(a.by.size===370)break;if(offset<count)await read(offset)}
+ if(a.by.size<370){
+   for(let offset=92;offset<count&&a.by.size<370;offset+=92)await read(offset);
+ }
+}
+
+
 async function inspect370(call,a,manual,hist,tell){
  check(review370.size===370&&await digest120([...review370])===sum370,'Список 370 не совпал с контрольным.');
  const permit=await readAccess(call);
@@ -1985,7 +2074,7 @@ async function inspect370(call,a,manual,hist,tell){
   const p=a.by.get(k),id=p?.id;
   const r={id:id??null,key:k,date:p?.date??null,hold,problems:[],permission:'unknown'};
   rows.push(r);
-  if(!p){r.problems.push('нет в ленте');r.status='check';continue}
+  if(!p){r.problems.push('нет в ленте');r.status=hold?'keep':'check';continue}
   const x=one.get(id),y=two.get(id),copies=[p,x,y];
   let veto=false;
   const flag=(s,protect=false)=>{if(!r.problems.includes(s))r.problems.push(s);if(protect)veto=true};
@@ -1994,7 +2083,7 @@ async function inspect370(call,a,manual,hist,tell){
      permanent.includes(id)||protected1262.has(id)||nineIds.includes(id)||hold133.has(id)||id===DONE||id===149832||id===154327||
      blocked132.has(k)||excluded128.has(k)||plan133.has(k)||refs135.has(k)||!window.LIST.keep.includes(id))flag('номер защищён или уже обработан',true);
   if(denied.has(id))flag('код вк 210',true);
-  if(hold)flag('уточнить смысл');
+  if(hold)flag('оставить по согласованному исключению',true);
   if(!pinStable)flag('закреп изменился');
   if(first.indirect.length||last.indirect.length)flag('в закрепе есть непроверенные ссылки или текст');
   if(!first.pins.length&&!last.pins.length)flag('вк не показал закреп');
@@ -2005,22 +2094,23 @@ async function inspect370(call,a,manual,hist,tell){
    const why=protected136(q.text);
    if(why)flag(why,true);
    if(!related135(q.text))flag('нет требуемого сочетания слов',true);
-   if(q.date!==p.date||await fingerprint(q)!==expected)flag('текст или дата отличаются от архива');
+   if(q.date!==p.date)flag('дата отличается');
+   const reason=await text362(q,expected);
+   (r.textChecks??=[]).push(reason);
+   if(reason==='changed')flag('текст или дата отличаются от архива');
   }
   if(p.from_id!==-CLIENT)flag('нет подтверждения автора в ленте');
   if(granted&&copies.every(q=>q&&(q.can_delete===true||q.can_delete===1)))r.permission='yes';
   else flag('права не подтверждены');
+  if(r.textChecks?.includes('changed'))r.textInfo=diagText362(copies);
   try{
-   const media=copies.map(key1261);
-   if(!media[0]||!media.every(m=>m===media[0]))flag('расхождение вложений');
-   else r.media=await digest120([id,media[0]]);
-   if(!stable120(x,y))flag('расхождение ответов по номеру');
+   await mediaCheck362(r,copies,flag);
   }catch{flag('неполные данные вложений')}
   r.status=veto?'keep':r.problems.length?'check':'match';
  }
  const counts={match:0,check:0,keep:0};
  for(const r of rows)counts[r.status]++;
- return {group:CLIENT,at:new Date().toISOString(),role:access.role,wall:access.wall,pins:last.pins,pinStable,unresolved:last.indirect,counts,rows};
+ return {version:"1.36.2",group:CLIENT,at:new Date().toISOString(),role:access.role,wall:access.wall,pins:last.pins,pinStable,unresolved:last.indirect,counts,rows};
 }
 function summary370(d){
  const c=d.counts;
@@ -2037,18 +2127,14 @@ async function only370(e){
   const raw=input+' '+(saved||'');excludes(window.LIST,raw);
   const own=new Set(raw.split(/[\s,;]+/).filter(Boolean).map(Number));
   say('Ожидаем разрешение вк…');
-  const call=session(await accessToken(),new Map()),cursor={next:0,tail:[],moves:0};
+  const call=session(await accessToken(),new Map());
   const a={by:new Map(),pinned:[]};
   const keys=await Promise.all(window.LIST.keep.map(lookup129));
   const map=new Map(window.LIST.keep.map((id,i)=>[id,keys[i]]));
-  do{
-   const page=await readPage136(call,cursor,say);
-   for(const p of page)collect370(a,p,map.get(p.id));
-   say('Стена · '+cursor.next+' из '+cursor.total+'. Найдено '+a.by.size+' из 370.');
-  }while(cursor.next<cursor.total);
+  await feed362(call,map,a,say);
   const d=await inspect370(call,a,own,hist,say);guard();
   check(input===el('skip').value&&saved===readSkip124()&&hist.key===journal().key,'Изменились исключения или журнал.');
-  const save=()=>{try{downloadText('VK-136-1-370.txt',JSON.stringify(d))}catch{say('Не удалось скачать отчёт. Нажмите «Сохранить 370 TXT».')}};
+  const save=()=>{try{downloadText('VK-136-2-370.txt',JSON.stringify(d))}catch{say('Не удалось скачать отчёт. Нажмите «Сохранить 370 TXT».')}};
   say(summary370(d));el('save370').onclick=x=>{if(x.isTrusted&&!busy)save()};el('save370').disabled=false;save();
  }catch(err){say(err instanceof Halt?err.message:'Не удалось завершить сверку 370.')}
  finally{busy=false;el('stop370').disabled=true;el('run').disabled=el('skip').disabled=el('all370').disabled=el('only370').disabled=false}
