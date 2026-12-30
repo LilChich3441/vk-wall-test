@@ -1346,7 +1346,7 @@ async function assess133(call,item,b,c,manual,history){
  if(!fingerprints)return {...reject('Текст, дата или вложения отличаются от контрольных'),permission};
  return {...verdict,permission,fingerprints};
 }
-async function scan133(call,manual,original,history,readEntry,notify){
+async function scan133(call,manual,original,history,readEntry,notify,cache){
  const access=await readAccess(call),seen=new Set(),known=new Set(),first=[],rows=[],pending=[];
  let total,offset=0;
  do{
@@ -1388,7 +1388,7 @@ async function scan133(call,manual,original,history,readEntry,notify){
     try{return await assess133(call,item,b,c,manual,history)}
     catch(err){guard();return {...row,decision:'check',note:err instanceof ReadError?'Нет ответа вк':'Неполные данные вложений'}}
   };
-  let verdict=await inspect(left.get(id),right.get(id));
+  let direct=right.get(id);let verdict=await inspect(left.get(id),direct);
   if(verdict.decision==='check'&&retries<300){
    retries++;
    notify('Отдельное чтение № '+id+' · '+(i+1)+' из '+ids.length);
@@ -1404,10 +1404,10 @@ async function scan133(call,manual,original,history,readEntry,notify){
      fresh.decision='check';fresh.note='Не подтверждены права во всех трёх ответах';
     }
    }
-   verdict={...fresh,repeat:true,initial:verdict.note};
+   direct=y;verdict={...fresh,repeat:true,initial:verdict.note};
   }
   if(readEntry(k))verdict={...row,decision:'keep',note:'В журнале появилась попытка'};
-  Object.assign(row,verdict);
+  Object.assign(row,verdict);if(cache&&row.decision==='plan')cache.set(id,{p,k,direct});
   if(i%100===0)notify('Сопоставлено '+(i+1)+' из '+ids.length);
  }
  const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
@@ -1429,8 +1429,222 @@ async function scan133(call,manual,original,history,readEntry,notify){
 if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
  module.exports={classify,classify132,refs127,extra132,plan133,hold133,decision133,scan133,assess133,checksum133,inspect132,blocked132,excluded128,permanent,protected1262,config132,checksum132};return;
 }
+async function validate134(){
+ check(await digest120(config132)===checksum132&&extra132.size===2464&&excluded128.size===80&&await digest120([...excluded128])==='ab9f1990e31e7b7191927e74d291567997c98499e6fa8757f94690c13415fa57'&&refs127.size===2898&&await digest120([...refs127].map(([k,v])=>[k,...v]))==='6d6d12889b1ae030dcea9c70f6c5a1bfb6ddbfb61128975417ddb928d2a6abd2','Повреждены контрольные списки.');
+ check(plan133.size===5206&&hold133.size===9&&await digest120([[...plan133],[...hold133]])===checksum133,'Неверный список номеров.');
+ const held=await Promise.all([...hold133].map(lookup129));
+ check(held.every(k=>!plan133.has(k))&&[...plan133].every(([k,r])=>(refs127.has(k)||extra132.has(k))&&!blocked132.has(k)&&!excluded128.has(k)&&r.length===4)&&[...plan133.values()].filter(r=>r[0]===1).length===118,'Списки пересекаются.');
+}
+let ticket=null,armed=null;
+function note129(s){
+ audit.push(new Date().toISOString()+' · '+s);
+ el('progress').textContent=s;
+ el('journal').disabled=false;
+}
+function disarm129(){
+ armed=null;
+ el('confirm').hidden=true;el('proof').value='';el('agree').checked=false;
+ el('numbers').textContent=el('onePreview').textContent='';
+ el('firstLink').removeAttribute('href');
+ el('erase').disabled=true;
+ el('prepare').disabled=!ticket?.ids.length;
+}
+function clear129(){ticket=null;disarm129()}
+function store129(k,id,phase){
+ const before=entry129(k);
+ check(phase==='sent'?!before:before?.phase==='sent'&&before.id===id,'Обнаружена прежняя попытка. Повтор запрещён.');
+ const data=JSON.stringify({id,phase,at:Date.now()});
+ localStorage.setItem(prefix129+k,data);
+ check(localStorage.getItem(prefix129+k)===data,'Не удалось сохранить журнал.');
+}
+function permitted129(a){
+ check(a.wall==='yes'&&['admin','editor'].includes(a.role)&&!a.errors.length,'Не подтверждены роль или разрешение на стену.');
+}
+// An operation is derived only from a new complete scan in this tab.
+// A missing post is accounted for only by a matching local attempt.
+function checkInput129(t){
+ guard();
+ check(ticket===t&&el('skip').value===t.input&&readSkip124()===t.saved,'Список или исключения изменились. Сверьте стену заново.');
+}
+function validKey134(id,k,manual,history){
+ return positive(id)&&plan133.has(k)&&!hold133.has(id)&&!excluded128.has(k)&&!blocked132.has(k)&&
+   !manual.has(id)&&!history.blocked.has(id)&&!permanent.includes(id)&&!protected1262.has(id)&&
+   !nineIds.includes(id)&&id!==DONE&&id!==149832&&(!window.LIST.keep.includes(id)||extra132.has(k));
+}
+async function ready134(data,cache,except,input,history,saved){
+ const {counts:s,rights}=data.meta;
+ permitted129(rights);
+ check(navigator.locks?.request,'В браузере нет защиты от одновременного запуска.');
+ check(!s.check&&s.expected===5206&&s.held===9&&s.found+s.notFound===5206&&s.found===s.plan+s.keep,'Есть расхождения. Смотрите отчёт. Запуск заблокирован.');
+ const ids=[],byKey=new Map(),index=new Map(),found=new Map(),direct=new Map(),held=new Set();
+ const keys=await Promise.all(data.rows.map(r=>lookup129(r.id)));
+ for(const [i,r] of data.rows.entries()){
+  const id=r.id,k=keys[i];
+  if(hold133.has(id)){
+   check(r.source==='keep9'&&r.decision==='keep'&&!plan133.has(k),'Ошибка списка сохранённых записей.');
+   held.add(id);continue;
+  }
+  check(plan133.has(k)&&!byKey.has(k),'Состав списка изменился.');byKey.set(k,id);
+  if(except.has(id)){check(r.decision==='keep','Не применено исключение.');continue}
+  const item=cache.get(id);
+  check(validKey134(id,k,except,history)&&r.decision==='plan'&&r.permission==='yes'&&item?.p.id===id&&item?.direct?.id===id&&item.k===k&&
+   JSON.stringify(r.fingerprints)===JSON.stringify(plan133.get(k).slice(1)),'№ '+id+' · изменилась запись, право или журнал. Для пропуска добавьте номер в дополнительные исключения и повторите сверку.');
+  index.set(id,k);ids.push(id);found.set(id,{p:item.p,k,row:r});direct.set(id,item.direct);
+ }
+ check(held.size===9&&byKey.size===s.found&&ids.length===s.plan,'Список не совпал с контрольным.');
+ let done=0,uncertain=0,skipped=0;
+ for(const k of plan133.keys()){
+  const prev=entry129(k);
+  if(byKey.has(k)){
+   const id=byKey.get(k);
+   if(prev){
+    check(prev.id===id&&prev.phase==='sent'&&except.has(id)&&!index.has(id),'№ '+id+' · попытка уже была, повтор запрещён. Проверьте стену.');
+    skipped++;
+   }
+   continue;
+  }
+  check(prev&&await lookup129(prev.id)===k,'Есть пропуски без записи в журнале. Запуск заблокирован.');
+  if(prev.phase==='ok')done++;else uncertain++;
+ }
+ check(done+uncertain===s.notFound,'Есть расхождение журнала и стены.');
+ uncertain+=skipped;
+ guard();
+ check(input===el('skip').value&&journal().key===history.key&&saved===readSkip124(),'Изменились журнал или исключения.');
+ if(!ids.length){note129('Очередь пуста. Подтверждено '+done+'. Без подтверждения '+uncertain+'.');return}
+ ids.sort((a,b)=>b-a);
+ ticket={input,saved,except,history,found,direct,index,ids,done,uncertain,at:Date.now()};
+ offer129();
+}
+async function exact129(t,id,call){
+ const k=await lookup129(id),item=t.found.get(id),before=t.direct.get(id);
+ checkInput129(t);
+ check(t.ids[0]===id&&t.index.get(id)===k&&item?.k===k&&item.p.id===id&&before?.id===id&&validKey134(id,k,t.except,t.history)&&
+   !entry129(k)&&localStorage.getItem('vk:dec:wall:'+CLIENT+':'+id)===null,'Номер защищён или уже обработан.');
+ permitted129(await readAccess(call));checkInput129(t);
+ const now=(await direct120(call,[id],()=>{},'',1)).get(id);
+ check(now&&!now.is_deleted&&(now.can_delete===true||now.can_delete===1)&&now.comments?.count===before.comments?.count,
+   'Нет свежего подтверждения прав или изменилось число комментариев.');
+ const verdict=await assess133(call,item,before,now,t.except,t.history);
+ check(verdict.decision==='plan'&&verdict.permission==='yes'&&JSON.stringify(verdict.fingerprints)===JSON.stringify(plan133.get(k).slice(1)),verdict.note||'Запись изменилась.');
+ checkInput129(t);return k;
+}
+
+
+function offer129(){
+ const t=ticket;
+ disarm129();
+ el('prepare').textContent=t.done===0?'Показать одну запись':'Показать остаток списка';
+ note129('В очереди '+t.ids.length+'. Подтверждено по журналу '+t.done+'. Без подтверждения, повтор запрещён '+t.uncertain+'.'+(t.ids.length?' Для запуска нужно отдельное подтверждение.':''));
+}
+function fresh129(t){
+ check(Date.now()>=t.at&&Date.now()-t.at<900000,'Прошло более 15 минут. Повторите сверку без удаления.');
+}
+function prepare129(e){
+ if(!e.isTrusted||busy||armed||!ticket?.ids.length)return;
+ const t=ticket;
+ try{
+   checkInput129(t);fresh129(t);
+   const one=!t.done||t.ids.length===1;
+   const ids=one?t.ids.slice(0,1):t.ids.slice();
+   const id=ids[0],p=t.found.get(id).p;
+   const proof=one?String(id):'УДАЛИТЬ '+ids.length;
+   disarm129();armed={t,ids,proof};
+   el('title').textContent=one?'Только запись № '+id:'Удаление записей · '+ids.length;
+   el('onePreview').textContent=one?new Date(p.date*1000).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})+' · '+p.text.slice(0,500):'Сверьте номера. Первая запись № '+id+'. После запуска приложение обрабатывает список по одной записи.';
+   el('firstLink').href='https://vk.ru/wall-'+CLIENT+'_'+id;
+   el('numbers').textContent=ids.join(', ');el('numbers').parentElement.open=false;
+   el('prompt').textContent='Для подтверждения введите «'+proof+'»';
+   el('erase').textContent=one?'Удалить только № '+id:'Удалить записи · '+ids.length;
+   el('confirm').hidden=false;el('prepare').disabled=true;
+ }catch(err){clear129();note129(err instanceof Halt?err.message:'Ошибка подготовки. Повторите сверку.')}
+}
+function confirmed129(){
+ return !!armed&&!busy&&!el('confirm').hidden&&armed.t===ticket&&el('agree').checked&&el('proof').value===armed.proof;
+}
+async function absent129(call,id){
+ for(let i=0;i<2;i++){
+   const r=await call('wall.getById',{posts:'-'+CLIENT+'_'+id});
+   const list=items(r),p=list?.[0];
+   check(Array.isArray(list)&&(list.length===0&&(Array.isArray(r)||r.count==null||r.count===0)||
+     list.length===1&&p?.owner_id===-CLIENT&&p.id===id&&(p.is_deleted===1||p.is_deleted===true)),
+     'вк не подтвердил отсутствие записи.');
+ }
+}
+async function execute129(q){
+ const {t,ids}=q;
+ checkInput129(t);fresh129(t);
+ check(ids.length&&(t.done||ids.length===1)&&ids.every((id,i)=>t.ids[i]===id),'Изменился порядок записей.');
+ await validateIds();await validate134();checkInput129(t);
+ const token=await accessToken(),call=session(token,new Map());
+ fresh129(t);
+ for(const [i,id] of ids.entries()){
+   const msg='№ '+id+' · '+(i+1)+' из '+ids.length+'. ';
+   note129(msg+'Сверяем права и запись.');
+   checkInput129(t);
+   const started=Date.now();
+   const k=await exact129(t,id,call);
+   await new Promise(resolve=>setTimeout(resolve,Math.max(0,next-Date.now())));
+   checkInput129(t);
+   check(Date.now()>=started&&Date.now()-started<60000,'Проверка заняла больше минуты. Запустите сверку заново.');
+   check(localStorage.getItem('vk:dec:wall:'+CLIENT+':'+id)===null&&t.ids[0]===id&&validKey134(id,k,t.except,t.history),'Обнаружена прежняя попытка.');
+   store129(k,id,'sent');
+   note129(msg+'Попытка удаления. Повтор заблокирован.');
+   next=Date.now()+550;
+   const reply=await timed(bridge.send('VKWebAppCallAPIMethod',{method:'wall.delete',params:{
+     owner_id:-CLIENT,post_id:id,access_token:token,v:'5.199'}}),25000);
+   check(reply?.response===1&&!reply.error&&!reply.error_data,'Нет подтверждения от вк.'+code(reply));
+   await absent129(call,id);
+   store129(k,id,'ok');
+   t.ids.shift();t.done++;t.found.delete(id);t.direct.delete(id);t.index.delete(id);
+   note129(msg+'Удаление подтверждено. Всего '+t.done+'. Осталось '+t.ids.length+'.');
+ }
+}
+async function erase129(e){
+ if(!e.isTrusted||el('erase').disabled||!confirmed129())return;
+ const q=armed;
+ busy=true;stopped=false;disarm129();
+ for(const n of ['run','skip','prepare','save'])el(n).disabled=true;
+ el('halt129').disabled=el('stop').disabled=false;
+ try{
+   await navigator.locks.request('vk-wall-'+CLIENT,{ifAvailable:true},async lock=>{
+     check(lock,'В другой вкладке уже идёт операция.');
+     await execute129(q);
+   });
+   guard();
+   show('За запуск подтверждено удаление '+q.ids.length+'. Осталось '+q.t.ids.length+'. Отчёт сверки относится к состоянию до запуска. Сохраните журнал.');
+   offer129();
+ }catch(err){
+   const id=q.t.ids[0];clear129();
+   const s=(id?'№ '+id+' · ':'')+(err instanceof Halt?err.message:'Сбой связи или журнала.'+code(err))+' Сохраните журнал и сверьте стену. Не повторяйте удаление вручную.';
+   show(s);note129(s);
+ }finally{
+   busy=false;el('halt129').disabled=el('stop').disabled=true;
+   el('run').disabled=el('skip').disabled=false;el('save').disabled=!snapshot;
+ }
+}
+function export129(e){
+ if(!e.isTrusted)return;
+ const data=['вк · 1.34 · журнал · '+CLIENT,...audit];
+ try{
+   for(const k of plan133.keys()){
+     const r=entry129(k);
+     if(r)data.push(new Date(r.at).toISOString()+' · № '+r.id+' · '+(r.phase==='ok'?'подтверждено':'результат не подтверждён, повтор запрещён'));
+   }
+ }catch{data.push('Локальный журнал прочитан не полностью.')}
+ downloadText('VK-journal-134.txt',data.join('\n'));
+}
+el('proof').oninput=el('agree').onchange=()=>{el('erase').disabled=!confirmed129()};
+el('prepare').onclick=prepare129;
+el('erase').onclick=erase129;
+el('cancel').onclick=()=>{if(!busy)disarm129()};
+el('journal').onclick=export129;
+el('halt129').onclick=()=>{stopped=true;show('Останавливаю операцию. Отправленный запрос отменить нельзя.')};
+
+
+
+
 let snapshot=null;
-function reset132(){snapshot=null;el('save').disabled=true;el('preview').textContent='';el('results').hidden=true}
+function reset132(){clear129();el('progress').textContent='';snapshot=null;el('save').disabled=true;el('preview').textContent='';el('results').hidden=true}
 function draw132(){
  if(!snapshot)return;
  const rows=snapshot.rows.filter(t=>t.decision===el('filter').value);
@@ -1447,104 +1661,23 @@ async function run132(e){
   for(const id of original)if(!own.has(id))manual.delete(id);
   show('Ожидаем разрешение вк…');
   const call=session(await accessToken(),new Map());
-  const data=await scan133(call,manual,original,previous,entry129,show);guard();
+  const cache=new Map();const data=await scan133(call,manual,original,previous,entry129,show,cache);guard();
   check(input===el('skip').value&&previous.key===journal().key&&saved===readSkip124(),'Во время проверки изменился журнал или список исключений.');
   snapshot=data;
   const s=data.meta.counts;
   show('На стене '+s.total+'. Найдено '+s.found+' из 5 206. Прошли проверку '+s.plan+', в том числе из 118 новых записей '+s.added+'.\nОтложены '+s.check+'. Дополнительно сохранены '+s.keep+'. Не найдены '+s.notFound+'. Из девяти защищённых найдены '+s.held+'.\nСохраните отчёт для проверки.');
   el('save').disabled=false;el('results').hidden=false;el('filter').value='plan';draw132();
+  try{await ready134(data,cache,manual,input,previous,saved)}catch(err){clear129();note129(err instanceof Halt?err.message:'Ошибка подготовки. Проверьте локальный журнал. Запуск заблокирован.')}
  }catch(err){reset132();show(err instanceof Halt?err.message:'Не удалось завершить сверку. Повторите позже.')}
  finally{busy=false;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true}
 }
-let pairReport=null;
-const pairIds=[114385,104714];
-async function pairScan(call,manual,history,tell){
- const first=await readAccess(call);
- const find=async(id,start)=>{
-  let offset=start;
-  for(let n=0;n<10;n++){
-   const page=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
-   check(positive(page?.count)&&Array.isArray(page.items)&&page.items.length&&page.items.length<=100&&page.items.every(t=>t.owner_id===-CLIENT&&positive(t.id)),'Неполная страница стены.');
-   const found=page.items.filter(t=>t.id===id);
-   if(found.length===1)return {post:found[0],total:page.count,offset};
-   if(found.length||page.items.at(-1).id<id&&page.items[0].id>id)break;
-   offset+=page.items.at(-1).id>id?100:-100;
-   if(offset<0||offset>=page.count)break;
-  }
-  throw new Halt('Нет записи № '+id+' на ожидаемом участке стены.');
- };
- const rows=[];let total;
- for(const id of pairIds){
-  const k=await lookup129(id);
-  check(plan133.has(k)&&!extra132.has(k)&&!hold133.has(id)&&!entry129(k)&&!history.blocked.has(id)&&!manual.has(id)&&!window.LIST.keep.includes(id),'Номер защищён или есть запись в журнале.');
-  tell('Сверяю № '+id+' с лентой и двумя отдельными ответами.');
-  const feed=await find(id,id===114385?8035:9437);
-  total??=feed.total;
-  const p=feed.post;
-  const row={id,date:p.date,source:'5088',permission:'unknown',word:wordOf(normalize(p.text||''))};
-  const item={p,k,row};
-  const matches=[];
-  let reads=0;
-  while(reads<4&&matches.length<2){
-   reads++;guard();
-   const posts=await direct120(call,[id],()=>{},'',1);
-   const one=posts.get(id);
-   if(one&&!one.is_deleted)matches.push(one);
-   else await new Promise(resolve=>setTimeout(resolve,1300));
-  }
-  const [b,c]=matches;
-  const verdict=await assess133(call,item,b,c,manual,history);
-  const feed2=await find(id,feed.offset);
-  const again=await assess133(call,{...item,p:feed2.post},b,c,manual,history);
-  check(feed2.total===total&&feed.total===total&&!entry129(k),'Состав стены или журнал изменился.');
-  if(verdict.decision==='plan'&&(again.decision!=='plan'||JSON.stringify(again.fingerprints)!==JSON.stringify(verdict.fingerprints))){
-    verdict.decision='check';verdict.note='Стена изменилась при повторном чтении.';
-  }
-  rows.push({...verdict,reads,received:matches.length,flags:[p,b,c,feed2.post].map(q=>q?.can_delete??null),
-    types:[p,b,c,feed2.post].map(q=>q?.attachments?.map(a=>a.type)||[]),
-    keys:await Promise.all([p,b,c,feed2.post].map(async q=>q?[await fingerprint(q),await digest120(key1261(q))]:null))});
- }
- const rights=accessSummary(combineAccess(first,await readAccess(call)),rows);
- if(rights.wall!=='yes'||!['admin','editor'].includes(rights.role))for(const r of rows){r.decision='check';r.note='Не подтверждены права аккаунта'}
- return {rows,meta:{version:'1.33.1',group:CLIENT,total,at:new Date().toISOString(),rights}};
-}
-async function startPair(e){
- if(!e.isTrusted||busy||el('pair').disabled)return;
- busy=true;stopped=false;pairReport=null;reset132();
- el('pair').disabled=el('pairSave').disabled=el('run').disabled=el('skip').disabled=true;
- el('pairStop').disabled=false;
- const tell=s=>{el('pairStatus').textContent=s};
- try{
-  const prior=journal(),input=el('skip').value,saved=readSkip124();
-  const manual=excludes(window.LIST,input+' '+(saved||''));
-  tell('Ожидаем разрешение вк…');
-  const call=session(await accessToken(),new Map());
-  const data=await pairScan(call,manual,prior,tell);guard();
-  check(input===el('skip').value&&saved===readSkip124()&&prior.key===journal().key,'Изменились исключения или журнал.');
-  pairReport=['вк · 1.33.1 · 2 · 166540421',JSON.stringify(data.meta),...data.rows.map(r=>JSON.stringify(r))].join('\n');
-  tell('Прошли проверку '+data.rows.filter(r=>r.decision==='plan').length+' из 2. Сохраните отчёт.');
-  el('pairSave').disabled=false;
- }catch(error){tell(error instanceof Halt?error.message:'Не удалось собрать отчёт.')}
- finally{busy=false;el('pair').disabled=el('run').disabled=el('skip').disabled=false;el('pairStop').disabled=true}
-}
-function bindPair(){
- el('pair').onclick=startPair;el('pair').disabled=false;
- el('pairStop').onclick=()=>{stopped=true};
- el('pairSave').onclick=e=>{if(e.isTrusted&&!busy&&pairReport)downloadText('VK-133-2.txt',pairReport)};
-}
-
-
 async function init132(){
  if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){show('Откройте приложение № '+APP+' внутри вк.');return}
  await timed(bridge.send('VKWebAppInit'),15000);
  await validateIds();
- check(await digest120(config132)===checksum132&&extra132.size===2464&&excluded128.size===80&&await digest120([...excluded128])==='ab9f1990e31e7b7191927e74d291567997c98499e6fa8757f94690c13415fa57'&&refs127.size===2898&&await digest120([...refs127].map(([k,v])=>[k,...v]))==='6d6d12889b1ae030dcea9c70f6c5a1bfb6ddbfb61128975417ddb928d2a6abd2','Повреждены контрольные списки.');
- check(plan133.size===5206&&hold133.size===9&&await digest120([[...plan133],[...hold133]])===checksum133,'Неверный список номеров.');
- const held=await Promise.all([...hold133].map(lookup129));
- check(held.every(k=>!plan133.has(k))&&[...plan133].every(([k,r])=>(refs127.has(k)||extra132.has(k))&&!blocked132.has(k)&&!excluded128.has(k)&&r.length===4)&&[...plan133.values()].filter(r=>r[0]===1).length===118,'Списки пересекаются.');
- bindPair();el('run').onclick=run132;
+ await validate134();el('journal').disabled=false;el('run').onclick=run132;
  el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
- el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)downloadText('VK-133.txt',['вк · 1.33 · 166540421',JSON.stringify(snapshot.meta),...snapshot.rows.map(r=>JSON.stringify(r))].join('\n'))};
+ el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)downloadText('VK-134.txt',['вк · 1.34 · 166540421',JSON.stringify(snapshot.meta),...snapshot.rows.map(r=>JSON.stringify(r))].join('\n'))};
  el('filter').onchange=draw132;
  el('skip').value=readSkip124()||'';
  el('skip').oninput=()=>{if(!busy){reset132();show('Выполните сверку с новыми исключениями.')}};

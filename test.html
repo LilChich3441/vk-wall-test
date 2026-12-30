@@ -15,8 +15,8 @@ small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{curso
 h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
 </style></head>
 <body>
-<header>МногоПутешественники · № 166540421 · 1.33.1</header>
-<h1>Сверка 5 206 записей без удаления</h1><section><h2>Проверка двух записей</h2><p>Только № 114385 и № 104714. Повторять полную сверку не нужно.</p><button id="pair" disabled style="background:var(--accent);color:white">Сверить 2 без удаления</button><button id="pairStop" disabled>Стоп</button><p role="status" id="pairStatus"></p><button id="pairSave" disabled>Сохранить отчёт по 2 TXT</button></section>
+<header>МногоПутешественники · № 166540421 · 1.34</header>
+<h1>Сверка и удаление записей</h1>
 <p>Бесплатное участие и частичные льготы учитываем на общих основаниях. Благотворительные публикации и согласованные исключения сохраняем.</p>
 <section><h2>Контрольный список · 5 088 + 118</h2>
 <p>Проверяем даты, тексты, вложения, права и журнал. Девять записей сохранены отдельно. Список не пополняется автоматически. Оставьте страницу открытой до окончания проверки.</p>
@@ -34,6 +34,26 @@ h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(
 <p>В прежнем списке защищённых номеров перепроверяем отдельно только заранее отобранные бесплатные анонсы. Защищены № 137934, 75901, 75854, 63146, 35047, 34962, 32231, 27159 и 26337. При расхождениях приложение отдельно читает запись дважды и сверяет оба ответа с сохранёнными данными.</p>
 <label for="skip">Дополнительно сохранить по номерам</label><input id="skip" disabled maxlength="20000" autocomplete="off" placeholder="Через запятую">
 </details>
+<section aria-labelledby="operation129">
+<h2 id="operation129">Удаление со стены · № 166540421</h2>
+<p>Сверка ничего не меняет. Доступны только проверенные номера из списка 5 206. Первая запись требует отдельного подтверждения. Для остальных потребуется второе подтверждение. При повторном входе продолжение возможно только после сверки с журналом.</p>
+<p id="progress" role="status" style="white-space:pre-wrap"></p>
+<button id="prepare" disabled>Показать к подтверждению</button>
+<button id="journal" disabled>Сохранить журнал TXT</button>
+<div id="confirm" hidden>
+<h2 id="title"></h2>
+<p id="onePreview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+<a id="firstLink" target="_blank" rel="noopener noreferrer">Открыть первую запись</a>
+<details><summary>Все номера этого запуска</summary><pre id="numbers"></pre></details>
+<p>Вместе с записями исчезнут комментарии и реакции. Восстановление не гарантировано. Сохраните нужные материалы заранее. Фотографии из альбомов отдельно не удаляются.</p>
+<label for="proof" id="prompt"></label>
+<input id="proof" autocomplete="off" maxlength="24">
+<label><input type="checkbox" id="agree" style="width:auto" autocomplete="off"> Я сверил номера и подтверждаю удаление указанных записей</label>
+<p><button id="erase" disabled style="background:#b62234;color:white">Удалить</button><button id="cancel">Отмена</button></p>
+</div>
+<button id="halt129" disabled>Стоп</button>
+<small>Оставьте приложение открытым. Записи обрабатываются по одной. «Стоп» отменяет следующие запросы. Уже отправленный запрос отменить нельзя. После остановки сохраните журнал и запустите полную сверку в этом же браузере. Автоматического продолжения нет.</small>
+</section>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js?v=1331"></script><script src="reviewed.js?v=1331"></script>
-<script src="wall-pilot.js?v=1331"></script></body></html>
+<script src="list.js?v=134"></script><script src="reviewed.js?v=134"></script>
+<script src="wall-pilot.js?v=134"></script></body></html>
