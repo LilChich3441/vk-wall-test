@@ -854,7 +854,7 @@ async function quickRights(e){
    const summary=accessSummary(access,posts);
    const detail=describeAccess(summary)+'\n'+posts.map(p=>'№ '+p.id+' · '+statusText[p.permission]).join('\n');
    showRights(detail);
-   rightsResult='вк · 1.30 · права · 166540421 · '+summary.checkedAt+'\n'+detail;
+   rightsResult='вк · 1.31 · права · 166540421 · '+summary.checkedAt+'\n'+detail;
    el('rightsSave').disabled=false;
  }catch(error){showRights(error instanceof Halt?error.message:'Не удалось проверить права. Проверьте вход в вк.')}
  finally{
@@ -1473,14 +1473,14 @@ async function erase129(e){
 }
 function export129(e){
  if(!e.isTrusted)return;
- const data=['вк · 1.30 · журнал · '+CLIENT,...audit];
+ const data=['вк · 1.31 · журнал · '+CLIENT,...audit];
  try{
    for(const k of refs127.keys()){
      const r=entry129(k);
      if(r)data.push(new Date(r.at).toISOString()+' · № '+r.id+' · '+(r.phase==='ok'?'подтверждено':'результат не подтверждён, повтор запрещён'));
    }
  }catch{data.push('Локальный журнал прочитан не полностью.')}
- downloadText('VK-journal-130.txt',data.join('\n'));
+ downloadText('VK-journal-131.txt',data.join('\n'));
 }
 el('proof').oninput=el('agree').onchange=()=>{el('erase').disabled=!confirmed129()};
 el('prepare').onclick=prepare129;
@@ -1654,7 +1654,7 @@ async function run(e){
    check(journal().key===history.key&&readSkip124()===previous&&input===el('skip').value,'Изменились исключения или журнал. Повторите сверку.');
    const {counts:s,rights,rows,rest}=scan;
    showRights(describeAccess(rights));
-   result=['вк · 1.30 · 166540421 · '+new Date().toISOString(),JSON.stringify({counts:s,rights,rest}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   result=['вк · 1.31 · 166540421 · '+new Date().toISOString(),JSON.stringify({counts:s,rights,rest}),...rows.map(r=>JSON.stringify(r))].join('\n');
    value={rows};el('details').hidden=false;el('filter').value='plan';draw();
    show('В списке 2 898. Найдено '+s.found+'. Не найдены '+s.missing+'.\nПо формальным правилам подходят '+s.plan+', из них ранее рассмотрены отдельно '+s.risk+'.\nСохранить '+s.keep+'. Расхождения '+s.check+'. Вне списка дополнительно отмечено '+rest.length+'. Ничего не добавлено автоматически.');
    try{await ready129(scan,except,input,history)}catch(error){clear129();note129(error instanceof Halt?error.message:'Не удалось подготовить удаление. Проверьте журнал и настройки браузера.')}
@@ -1663,16 +1663,99 @@ async function run(e){
 }
 
 el('stopRights').onclick=()=>{stopped=true;showRights('Останавливаю проверку…')};
-el('rightsSave').onclick=e=>{if(e.isTrusted&&!busy&&rightsResult)downloadText('VK-rights-130.txt',rightsResult)};
+el('rightsSave').onclick=e=>{if(e.isTrusted&&!busy&&rightsResult)downloadText('VK-rights-131.txt',rightsResult)};
 el('filter').onchange=draw;
 el('skip').oninput=()=>{if(busy)return;reset();if(!rightsResult)showRights();show('Нужна новая сверка.')};
 el('stop').onclick=()=>{stopped=true;show('Останавливаю операцию. Отправленный запрос отменить нельзя.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-130.txt';
+ const a=document.createElement('a');a.download='VK-131.txt';
  a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
+// Read-only diagnostics for posts already protected by number.
+// This view never builds an action ticket or updates the local journal.
+const index396=Object.freeze([116,142,148,151,172,211,220,258,263,274,293,297,313,319,347,348,364,366,394,398,399,406,408,414,417,427,447,452,455,456,458,460,480,481,484,492,498,499,500,504,507,509,514,520,522,549,550,564,565,568,571,573,574,576,593,594,607,622,627,628,634,638,644,648,652,654,667,670,672,675,679,682,683,684,690,691,700,708,710,712,736,740,743,745,748,753,756,760,762,773,781,782,783,784,785,791,805,806,830,835,841,843,844,845,857,863,870,871,877,883,897,909,911,917,936,938,940,944,950,955,956,967,973,974,987,988,991,1014,1015,1018,1028,1036,1040,1057,1059,1067,1073,1085,1086,1111,1114,1129,1134,1135,1156,1161,1181,1183,1186,1197,1198,1211,1216,1218,1224,1242,1264,1269,1277,1280,1282,1307,1320,1328,1329,1365,1372,1379,1381,1383,1388,1397,1398,1402,1403,1406,1413,1414,1424,1425,1429,1437,1440,1442,1443,1452,1453,1458,1460,1463,1464,1468,1473,1482,1490,1491,1500,1504,1506,1508,1511,1517,1521,1525,1531,1534,1536,1537,1539,1540,1545,1560,1561,1565,1570,1571,1581,1583,1586,1593,1610,1611,1622,1624,1629,1644,1649,1652,1659,1666,1670,1678,1681,1691,1693,1694,1712,1715,1718,1722,1742,1748,1754,1757,1761,1772,1775,1788,1795,1796,1797,1801,1806,1814,1817,1821,1839,1841,1844,1847,1866,1870,1875,1882,1884,1886,1887,1890,1894,1908,1918,1921,1934,1951,1957,1959,1969,1980,1982,1986,2004,2007,2010,2015,2016,2018,2021,2022,2025,2033,2038,2051,2056,2060,2064,2069,2075,2077,2084,2085,2096,2098,2102,2105,2108,2114,2120,2129,2130,2132,2133,2135,2140,2147,2151,2157,2166,2169,2170,2174,2178,2186,2187,2195,2198,2199,2200,2201,2202,2211,2217,2218,2241,2243,2248,2250,2257,2262,2316,2317,2335,2347,2349,2355,2378,2403,2426,2443,2452,2458,2477,2490,2493,2526,2533,2542,2555,2628,2635,2645,2659,2667,2691,2694,2721,2723,2724,2744,2752,2768,2790,2802,2890,2903,2904,2906,3005,3016,3017,3211,3218,3239,3268,3311,3356,3428,3451,3534,3540,3547,3558,3630,3682,3708,3800,3801]);
+let report396='';
+const tell396=msg=>{el('status396').textContent=msg};
+function capture396(p,extra){
+ if(!p||p.is_deleted)return null;
+ const text=typeof p.text==='string'?p.text:null;
+ const flags={date:positive(p.date)?p.date:null,kind:typeof p.post_type==='string'?p.post_type:null,
+   author:p.from_id==null?'omitted':p.from_id===-CLIENT?'community':'other',
+   pinned:!!p.is_pinned,ad:!!p.marked_as_ads,repost:!!p.copy_history};
+ // Separate content and media checks so that a foreign photo never
+ // hides a protected phrase. Both checks are informational only.
+ const q=classify({...p,attachments:[]},extra),full=classify(p,extra);
+ return {...flags,text,rule:q.decision,reason:q.note,word:q.word,mediaCheck:full.decision==='check'&&q.decision!=='check'};
+}
+async function audit396(call,ids,extra,notify){
+ const target=new Set(ids),found=new Map(),seen=new Set();
+ let total=null,offset=0;
+ do{
+   const page=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
+   total??=page?.count;
+   check(positive(total)&&page.count===total&&Array.isArray(page.items)&&page.items.length&&page.items.length<=100&&offset+page.items.length<=total,'Стена изменилась во время чтения. Повторите проверку.');
+   for(const p of page.items){
+     check(p?.owner_id===-CLIENT&&positive(p.id)&&!seen.has(p.id),'Повтор номера или другая стена.');
+     seen.add(p.id);
+     if(target.has(p.id))found.set(p.id,p);
+   }
+   offset+=page.items.length;
+   notify('Просмотрено '+offset+' из '+total+'. Найдено защищённых номеров '+found.size+' из 396.');
+ }while(offset<total);
+ const a=await read127(call,ids,notify,'Чтение 396 по номерам',20);
+ const b=await read127(call,ids.slice().reverse(),notify,'Повторная сверка',15);
+ const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
+ const initial=Array.from(seen).slice(0,100);
+ check(head?.count===total&&Array.isArray(head.items)&&head.items.length===initial.length&&head.items.every((p,i)=>p.owner_id===-CLIENT&&p.id===initial[i]),'Обновилась стена. Повторите сверку.');
+ const rows=ids.map(id=>{
+   const samples=[found.get(id),a.get(id),b.get(id)];
+   const reads=samples.map(p=>capture396(p,extra));
+   const complete=reads.every(q=>q&&q.text!==null&&q.date&&q.kind);
+   const agree=complete&&reads.every(q=>q.text===reads[0].text&&q.date===reads[0].date&&q.kind===reads[0].kind&&q.rule===reads[0].rule&&q.reason===reads[0].reason);
+   const media=complete&&samples.map(key1261).every((m,i,arr)=>m&&m===arr[0]);
+   const category=!agree||reads.some(q=>q.rule==='check')?'review':reads.every(q=>q.rule==='keep')?'other':reads.every(q=>q.rule==='plan')?'number':'review';
+   return {id,protected:true,category,media,reads};
+ });
+ const counts={number:0,other:0,review:0};
+ for(const r of rows)counts[r.category]++;
+ return {meta:{group:CLIENT,total,found:found.size,counts,at:new Date().toISOString()},rows};
+}
+async function start396(e){
+ if(!e.isTrusted||busy||el('check396').disabled)return;
+ busy=true;stopped=false;report396='';el('save396').disabled=true;
+ clear129();el('progress').textContent='';
+ const controls=['run','skip','rights','check396','save','rightsSave'].map(el);
+ const was=controls.map(n=>n.disabled);for(const n of controls)n.disabled=true;
+ el('stop396').hidden=false;
+ try{
+   await validateIds();guard();
+   const ids=index396.map(i=>window.LIST.keep[i]);
+   check(ids.length===396&&ids.every(positive)&&new Set(ids).size===396&&await digest120(ids)==='e9de298b58591c630c26d7c4488f63da0e6e5f246c1d6480f8e8e4336193c2e3','Неверные контрольные номера.');
+   const keys=await Promise.all(ids.map(lookup129));
+   check(keys.every(k=>!refs127.has(k)&&!excluded128.has(k)),'Списки пересекаются.');
+   const extra=excludes({gid:CLIENT,keep:window.LIST.keep},el('skip').value+' '+(readSkip124()||''));
+   const manual=(el('skip').value+' '+(readSkip124()||'')).split(/[\s,;]+/).filter(Boolean).map(Number);
+   const additionalOnly=new Set(manual);
+   check(ids.every(id=>extra.has(id)),'Номер не защищён.');
+   guard();tell396('Ожидаем разрешение вк…');
+   const call=session(await accessToken(),new Map());
+   const readOnly=(method,params)=>{
+     check(method==='wall.get'||method==='wall.getById','Разрешено только чтение записей.');
+     return call(method,params);
+   };
+   const {meta,rows}=await audit396(readOnly,ids,additionalOnly,tell396);guard();
+   meta.extra=ids.filter(id=>additionalOnly.has(id));
+   report396=['вк · 1.31 · 396 · 166540421',JSON.stringify(meta),...rows.map(r=>JSON.stringify(r))].join('\n');
+   tell396('Все 396 остаются защищены. Ещё одно основание сохранить · '+meta.counts.other+'. Только по номеру · '+meta.counts.number+'. Нужна проверка · '+meta.counts.review+'. Сохраните отчёт.');
+   el('save396').disabled=false;
+ }catch(err){tell396(err instanceof Halt?err.message:'Не удалось завершить сверку 396. Повторите проверку.')}
+ finally{busy=false;el('stop396').hidden=true;controls.forEach((n,i)=>n.disabled=was[i])}
+}
+el('stop396').onclick=()=>{stopped=true;tell396('Останавливаю сверку…')};
+el('save396').onclick=e=>{if(e.isTrusted&&!busy&&report396)downloadText('VK-131-396.txt',report396)};
+
 async function init(){
  if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
    show('Откройте приложение № '+APP+' внутри вк.');return;
@@ -1683,6 +1766,7 @@ async function init(){
  el('rights').onclick=quickRights;el('rights').disabled=false;
  previous=readSkip124();el('skip').value=previous||'';
  journal();journalReady=true;el('journal').disabled=false;disarm129();
+el('check396').onclick=start396;el('check396').disabled=false;
 el('run').onclick=run;el('run').disabled=false;
  show('Можно начинать. Для проверки оставьте приложение открытым.');
 }
