@@ -9,18 +9,24 @@
 header{color:var(--muted);font-size:13px}h1{font-size:22px;line-height:1.3;margin:10px 0}p{margin:8px 0}
 section{padding:16px;border:1px solid var(--rule);border-radius:14px;background:var(--light);margin:18px 0}
 button,input{font:inherit;border:1px solid var(--rule);border-radius:9px;padding:10px 14px}input{width:100%;margin:6px 0 12px}
-button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run,#rights{color:#fff;background:var(--accent);border-color:transparent}
+button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#all370,#run,#rights{color:#fff;background:var(--accent);border-color:transparent}
 button:disabled{opacity:.52;cursor:default}#status,pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:550;margin:12px 0}
 small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{cursor:pointer;font-weight:600}pre{max-height:350px;overflow:auto;font:14px/1.5 system-ui}
 h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
 </style></head>
 <body>
-<header>МногоПутешественники · № 166540421 · 1.36</header>
+<header>МногоПутешественники · № 166540421 · 1.36.1</header>
 <h1>Сверка и удаление записей</h1>
 <p>Сверка не меняет стену. Отдельно проверяем дополнительные анонсы до 1 ноября 2026 года. Пометка «Фото:» сохраняет запись в любом списке.</p>
+<section><h2>Общая сверка</h2>
+<p>Основной список, анонсы и ещё 370 записей за один проход. Отчёт VK-136-1-all.txt скачается автоматически. Дополнительные 370 не попадают в очередь удаления.</p>
+<button id="all370" disabled>Сверить всё без удаления</button><button id="stop370" disabled>Стоп</button>
+<p id="stat370" role="status"></p>
+<details><summary>Проверить только 370 записей</summary>
+<button id="only370" disabled>Сверить 370 без удаления</button><button id="save370" disabled>Сохранить 370 TXT</button></details></section>
 <section><h2>Контрольный список · 5 088 + 118</h2>
 <p>Проверяем даты, тексты, вложения, права и журнал. Семь из девяти прежних исключений проверяем в отдельном списке анонсов. Если вк вернёт пустой ответ, приложение повторит только чтение с паузой. Основные 5 206 номеров зафиксированы. Новые публикации не меняют очередь при сверке и удалении. Каждую выбранную запись проверяем ещё раз перед удалением. Оставьте страницу открытой до окончания проверки.</p>
-<button id="run" disabled>Сверить оба списка без удаления</button><button id="stop" disabled>Стоп</button>
+<button id="run" disabled>Сверить только основной список и анонсы</button><button id="stop" disabled>Стоп</button>
 <p id="status" role="status">Загрузка приложения…</p>
 <button id="save" disabled>Сохранить отчёт TXT</button>
 <p id="download135" role="status">По завершении сверки начнётся скачивание VK-136.txt.</p><small>Только для локальной сверки. Отчёт содержит номера, даты, причины решений и контрольные значения. Тексты и ключ доступа в него не включаются.</small></section>
@@ -55,5 +61,5 @@ h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(
 <small>Оставьте приложение открытым. Записи обрабатываются по одной. «Стоп» отменяет следующие запросы. Уже отправленный запрос отменить нельзя. После остановки сохраните журнал и запустите полную сверку в этом же браузере. Автоматического продолжения нет.</small>
 </section>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js?v=136"></script><script src="reviewed.js?v=136"></script>
-<script src="wall-pilot.js?v=136"></script></body></html>
+<script src="list.js?v=1361"></script><script src="reviewed.js?v=1361"></script>
+<script src="wall-pilot.js?v=1361"></script></body></html>
