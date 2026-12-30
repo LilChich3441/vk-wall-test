@@ -854,7 +854,7 @@ async function quickRights(e){
    const summary=accessSummary(access,posts);
    const detail=describeAccess(summary)+'\n'+posts.map(p=>'№ '+p.id+' · '+statusText[p.permission]).join('\n');
    showRights(detail);
-   rightsResult='вк · 1.29 · права · 166540421 · '+summary.checkedAt+'\n'+detail;
+   rightsResult='вк · 1.30 · права · 166540421 · '+summary.checkedAt+'\n'+detail;
    el('rightsSave').disabled=false;
  }catch(error){showRights(error instanceof Halt?error.message:'Не удалось проверить права. Проверьте вход в вк.')}
  finally{
@@ -1473,14 +1473,14 @@ async function erase129(e){
 }
 function export129(e){
  if(!e.isTrusted)return;
- const data=['вк · 1.29 · журнал · '+CLIENT,...audit];
+ const data=['вк · 1.30 · журнал · '+CLIENT,...audit];
  try{
    for(const k of refs127.keys()){
      const r=entry129(k);
      if(r)data.push(new Date(r.at).toISOString()+' · № '+r.id+' · '+(r.phase==='ok'?'подтверждено':'результат не подтверждён, повтор запрещён'));
    }
  }catch{data.push('Локальный журнал прочитан не полностью.')}
- downloadText('VK-journal-129.txt',data.join('\n'));
+ downloadText('VK-journal-130.txt',data.join('\n'));
 }
 el('proof').oninput=el('agree').onchange=()=>{el('erase').disabled=!confirmed129()};
 el('prepare').onclick=prepare129;
@@ -1524,6 +1524,49 @@ async function read127(call,ids,notify,phase,size){
  }
  return all;
 }
+// Compare repeated reads strictly. A missing video description and an empty
+// string are equivalent only when the original media digest is also checked.
+function normalizeVideo130(p){
+ return {...p,attachments:(p.attachments??[]).map(a=>{
+   const t=a?.type;
+   if((t!=='video'&&t!=='clip')||!plain(a[t])||!empty(a[t].description))return a;
+   return {...a,[t]:{...a[t],description:''}};
+ })};
+}
+function repeat130(a,b){
+ if(stable120(a,b))return 'exact';
+ if(stable120(normalizeVideo130(a),normalizeVideo130(b)))return 'empty';
+ return 'changed';
+}
+function videoState130(p){
+ const a=p?.attachments?.[0],x=a?.[a.type];
+ if(!plain(x)||!['video','clip'].includes(a?.type))return 'нет видео';
+ if(!Object.hasOwn(x,'description'))return 'нет поля';
+ if(x.description===null)return 'null';
+ if(x.description==='')return 'пустая строка';
+ return typeof x.description==='string'?'есть текст':'неверный тип';
+}
+async function inspect130(call,p,ref,b,c,except,history){
+ const result=await compare127(p,ref,b,c,except,history);
+ if(p.id!==140380||!ref[1]||result.decision==='keep')return result;
+ const states=[p,b,c].map(videoState130);
+ const report=()=>{result.note=(result.note+' · Описание видео по порядку чтения · '+states.join(' / ')).slice(0,1200);return result};
+ if(result.decision!=='plan')return report();
+ for(let i=0;i<2;i++){
+   guard();
+   const fresh=(await direct120(call,[p.id],()=>{},'',1)).get(p.id);
+   states.push(videoState130(fresh));
+   const one=await compare127(p,ref,b,fresh,except,history);
+   if(one.decision!=='plan'){
+     result.decision=one.decision;result.permission=one.permission;
+     result.note='Отдельная проверка '+(i+1)+' · '+one.note;
+     return report();
+   }
+ }
+ result.note+=' · Два отдельных запроса подтверждены';
+ return report();
+}
+
 async function compare127(p,ref,b,c,except,history){
  const [texts,media,binding,url,risk]=ref;
  const id=p.id,first=classify(p,except);
@@ -1545,10 +1588,12 @@ async function compare127(p,ref,b,c,except,history){
  if(await fingerprint(p)!==texts[0])return stop('Текст или дата в ленте изменились');
  if(b.text!==c.text||b.edited!==c.edited||b.from_id!==c.from_id)return stop('Два ответа по номеру различаются');
  if(media){
-   if(!stable120(b,c))return stop('Вложения изменились при повторе');
+   const repeat=repeat130(b,c);
+   if(repeat==='changed')return stop('Вложения изменились при повторе · '+difference122(b,c).join(', ').slice(0,450));
+   if(repeat==='empty')first.note+=' · Различалось только представление пустого описания видео';
    const diff=await checked120(p,b,except);
    if(diff.problems.length)return stop('Расхождение с лентой · '+diff.problems[0]);
-   for(const photo of [p,b])if((await mediaDescribe124(photo)).hash!==media)return stop('Вложения изменились с исходной сверки');
+   for(const photo of reads)if((await mediaDescribe124(photo)).hash!==media)return stop('Вложения изменились с исходной сверки');
  }else{
    if(!texts.includes(await fingerprint(b)))return stop('Другая подпись или текст по номеру');
    if(binding){
@@ -1582,8 +1627,8 @@ async function scan127(call,except,history,notify){
  const again=await read127(call,ids.slice().reverse(),notify,'Контрольный запрос',15);
  const rows=[];
  for(const [id,{p,ref}] of found){
-   try{rows.push(await compare127(p,ref,direct.get(id),again.get(id),except,history))}
-   catch(err){guard();rows.push({id,date:p.date,decision:'check',risk:ref[4],permission:'unknown',note:'Не удалось сопоставить вложения'})}
+   try{rows.push(await inspect130(call,p,ref,direct.get(id),again.get(id),except,history))}
+   catch(err){guard();rows.push({id,date:p.date,decision:'check',risk:ref[4],permission:'unknown',note:err instanceof ReadError?'Нет ответа при повторной сверке. Проверьте соединение.':'Не удалось сопоставить вложения'})}
    if(rows.length%100===0){guard();notify('Сопоставлено '+rows.length+' из '+ids.length)}
  }
  const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
@@ -1609,7 +1654,7 @@ async function run(e){
    check(journal().key===history.key&&readSkip124()===previous&&input===el('skip').value,'Изменились исключения или журнал. Повторите сверку.');
    const {counts:s,rights,rows,rest}=scan;
    showRights(describeAccess(rights));
-   result=['вк · 1.29 · 166540421 · '+new Date().toISOString(),JSON.stringify({counts:s,rights,rest}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   result=['вк · 1.30 · 166540421 · '+new Date().toISOString(),JSON.stringify({counts:s,rights,rest}),...rows.map(r=>JSON.stringify(r))].join('\n');
    value={rows};el('details').hidden=false;el('filter').value='plan';draw();
    show('В списке 2 898. Найдено '+s.found+'. Не найдены '+s.missing+'.\nПо формальным правилам подходят '+s.plan+', из них ранее рассмотрены отдельно '+s.risk+'.\nСохранить '+s.keep+'. Расхождения '+s.check+'. Вне списка дополнительно отмечено '+rest.length+'. Ничего не добавлено автоматически.');
    try{await ready129(scan,except,input,history)}catch(error){clear129();note129(error instanceof Halt?error.message:'Не удалось подготовить удаление. Проверьте журнал и настройки браузера.')}
@@ -1618,13 +1663,13 @@ async function run(e){
 }
 
 el('stopRights').onclick=()=>{stopped=true;showRights('Останавливаю проверку…')};
-el('rightsSave').onclick=e=>{if(e.isTrusted&&!busy&&rightsResult)downloadText('VK-rights-129.txt',rightsResult)};
+el('rightsSave').onclick=e=>{if(e.isTrusted&&!busy&&rightsResult)downloadText('VK-rights-130.txt',rightsResult)};
 el('filter').onchange=draw;
 el('skip').oninput=()=>{if(busy)return;reset();if(!rightsResult)showRights();show('Нужна новая сверка.')};
 el('stop').onclick=()=>{stopped=true;show('Останавливаю операцию. Отправленный запрос отменить нельзя.')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-129.txt';
+ const a=document.createElement('a');a.download='VK-130.txt';
  a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
