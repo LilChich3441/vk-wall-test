@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const APP=54897590, LAB=243347949, CLIENT=166540421, CUT=Date.parse('2026-12-01T00:00:00+03:00')/1000;
+const APP=54897590, LAB=243347949, CLIENT=166540421, CUT=Date.parse('2026-11-01T00:00:00+03:00')/1000;
 const words=['анонс','цена','стоимость','запись','ссылка','записаться'];
 const protect=['посетили','благодарим','побывали','поделиться','в фотоальбоме','фотоальбом:','Фото:','Многопутешественников','Многопутешественники','Больше фото:','познакомились'];
 const tags='КвестФигуркиМП ЧтопосмотретьМП чтоПосмотреть_МП ГородаМП ОтзывыМП ПоездкиМП ХрамыМП МузеиМП АрхитектураМП ГеоАлфавитМП ФотомарафонМП Фотомарафон_МП МирМП фотоМП МарафонМП ЖанроваяСкульптураМП КопилкаМП ТематическиеМузеиМП'.split(' ').map(s=>'#'+s);
@@ -329,34 +329,6 @@ function validatePlan(list){
  check(list?.gid===CLIENT&&Array.isArray(list.keep)&&new Set(list.keep).size>=3870&&list.keep.every(positive),'Не удалось загрузить список исключений.');
 }
 
-function reviewReason(p,except,published){
- if(!p)return 'нет в ответе';
- if(p.is_deleted)return 'вк пометил запись удалённой';
- if(except.has(p.id))return 'защищённый номер';
- if(p.is_pinned)return 'закреп';
- if(p.copy_history)return 'признак репоста';
- if(p.post_type!=='post')return 'другой или неизвестный тип записи';
- if(p.marked_as_ads)return 'реклама';
- if(p.from_id!=null&&p.from_id!==-CLIENT)return 'другой автор';
- if(typeof p.text!=='string'||!positive(p.date))return 'неполные данные';
- if(p.date>=CUT)return 'за пределами периода';
- const s=normalize(p.text);
- if(kept.test(s))return 'слово или фраза для сохранения';
- if(hash.test(s))return 'защищённый хештег';
- if(/(?:благотворительн|бесплатн)/iu.test(s)&&/запис/iu.test(s))return 'бесплатное или благотворительное мероприятие с записью';
- const pattern=hits.test(s)?hits:inflections;
- if(!pattern.test(s))return 'нет ключевого слова';
- if(p.postponed_id&&!published)return 'публикация не подтверждена в ленте';
- if(p.attachments!==undefined&&!Array.isArray(p.attachments))return 'неполные данные вложений';
- for(const [i,a] of (p.attachments||[]).entries()){
-   const snap=captureAttachment(a);
-   if(!snap.type)return 'неизвестный тип вложения № '+(i+1);
-   if(!snap.info)return 'неполные данные для проверки '+attachmentLabel(snap.type)+' № '+(i+1);
- }
- if(!previewMatch({...p,from_id:p.from_id??-CLIENT},except,published,pattern))return 'чужое фото или неполные данные вложений';
- return '';
-}
-
 class UnstableFeed extends Halt {}
 class ReadError extends Halt {}
 class Stopped extends Halt {}
@@ -380,41 +352,51 @@ async function validateIds(){
    'Список изменился.');
 }
 
-const DONE=162273, OCT=Date.parse('2026-10-01T00:00:00+03:00')/1000;
+const DONE=162273;
 const price=/(?:^|[^\p{L}\p{M}\p{N}_])цена(?![\p{L}\p{M}\p{N}_])/iu;
 const reviewTag=/#\s*отзывы_?мп(?![\p{L}\p{M}\p{N}_])/giu;
 const reviewWord=/(?:^|[^\p{L}\p{M}\p{N}_])отзыв(?:ы|а|ов|у|е|ом|ами|ам|ах)?(?![\p{L}\p{M}\p{N}_])/iu;
-const wordOf=s=>(hits.exec(s)||inflections.exec(s))?.[1]?.toLowerCase()||'';
+const YEAR=Date.parse('2026-01-01T00:00:00+03:00')/1000;
+const reg=/(?:^|[^\p{L}\p{M}\p{N}_])(регистрац(?:ия|ии|ию|ией|иею|ий|иям|иями|иях))(?![\p{L}\p{M}\p{N}_])/iu;
+const additional=/(?:^|[^\p{L}\p{M}\p{N}_])(фотоальбом(?:а|у|е|ом|ы|ов|ам|ами|ах)?|поблагодарили|поиграем|фотомарафон(?:а|у|е|ом|ы|ов|ам|ами|ах)?)(?![\p{L}\p{M}\p{N}_])/iu;
+const wordOf=s=>(hits.exec(s)||inflections.exec(s)||reg.exec(s))?.[1]?.toLowerCase()||'';
 function classify(p,except){
  const s=normalize(typeof p.text==='string'?p.text:'');
  const word=wordOf(s),stripped=s.replace(reviewTag,' '),tagged=stripped!==s;
  const literal=price.test(s),possible=literal&&(tagged||reviewWord.test(s));
- const base={id:p.id,date:p.date,word,price:literal,review:possible,prior:expected.includes(p.id),period:p.date>=OCT?'octNov':'earlier'};
+ const base={id:p.id,date:p.date,word,price:literal,review:possible,prior:expected.includes(p.id),
+   period:!positive(p.date)?'unknown':p.date>=CUT?'later':p.date<YEAR?'archive':'words'};
  const decide=(decision,note)=>({...base,decision,note});
  const keep=msg=>decide('keep',msg),ask=msg=>decide('check',msg);
  if(p.id===DONE)return p.is_deleted?decide('done','Ранее обработан'):ask('Ранее обработанный номер вновь виден');
+ if(!positive(p.id)||p.owner_id!==-CLIENT)return ask('Не совпадает стена или номер');
  if(p.is_deleted)return keep('Недоступная запись');
  if(!positive(p.date)||typeof p.text!=='string')return ask('Неполная дата или текст');
- if(p.date>=CUT)return keep('С 1 декабря');
+ if(p.date>=CUT)return keep('С 1 ноября 2026 года');
  if(permanent.includes(p.id))return keep(byId.get(p.id).label);
- if(nineIds.includes(p.id))return ask('Ранее отсутствовавший номер появился снова');
  if(except.has(p.id))return keep('Защищённый номер');
+ if(nineIds.includes(p.id))return ask('Ранее отсутствовавший номер появился снова');
  if(p.is_pinned)return keep('Закреп');
  if(p.copy_history)return keep('Репост');
  if(p.marked_as_ads)return keep('Реклама');
- if(p.post_type!=='post'||p.owner_id!==-CLIENT||(p.from_id!=null&&p.from_id!==-CLIENT))return keep('Тип записи или автор');
- if(!word)return keep('Нет ключевых слов');
+ if(p.post_type!=='post'||p.from_id!=null&&p.from_id!==-CLIENT)return keep('Тип записи или автор');
+ if(p.date>=YEAR&&!word)return keep('Нет ключевых слов');
  if(/(?:благотворительн|бесплатн)/iu.test(s)&&/запис/iu.test(s))return keep('Бесплатное или благотворительное мероприятие');
- const otherTag=hash.test(stripped),otherWord=kept.test(stripped);
- if(possible&&(otherTag||otherWord))return ask('Цена в возможном отзыве и другое исключение');
- if(otherTag||tagged&&!literal)return keep('Защищённый хештег');
- if(otherWord)return keep('Слово или фраза для сохранения');
- // A review with the exact word «цена» must not be excluded just for its review tag.
- const testPost=tagged&&literal?{...p,text:stripped}:p;
- const reason=reviewReason(testPost,except,true);
- if(reason)return ask(reason);
- return decide('plan',tagged&&literal?'Отзыв со словом «цена»':byId.get(p.id)?.label||'По словам и склонениям');
+ const extra=additional.exec(s);
+ if(extra)return keep('Новое исключение · '+extra[1].toLowerCase());
+ if(kept.test(s))return keep('Прежнее слово или фраза');
+ if(hash.test(stripped))return keep('Защищённый хештег');
+ if(tagged&&literal)return ask('В отзыве есть «цена» и #ОтзывыМП. Нужен приоритет правил');
+ if(tagged)return keep('Хештег отзывов');
+ if(p.attachments!==undefined&&!Array.isArray(p.attachments))return ask('Нет полных данных вложений');
+ for(const [i,a] of (p.attachments||[]).entries()){
+   const snap=captureAttachment(a);
+   if(!snap.type||!snap.info)return ask('Проверить вложение № '+(i+1));
+   if(snap.type==='photo'&&(a.photo.owner_id!==-CLIENT||!positive(a.photo.id)))return ask('Фото с другим владельцем или без номера');
+ }
+ return decide('plan',p.date<YEAR?'До 2026 года без исключений':'Ключевое слово · '+word);
 }
+
 function comparable(p){
  return {...p,from_id:p.from_id??-CLIENT,attachments:p.attachments??[]};
 }
@@ -438,7 +420,7 @@ async function feed120(call,except,notify){
      const row=classify(p,except);
      if(row.decision==='keep'&&!reviewIds.includes(p.id)&&!row.review){
        counts[row.note]=(counts[row.note]||0)+1;
-       if(row.word&&p.date<CUT)rows.push({...row,brief:true,...(row.price&&!except.has(p.id)?{text:p.text}:{})});
+       rows.push({...row,brief:true});
        continue;
      }
      rows.push({...row,text:p.text});
@@ -806,7 +788,7 @@ async function audit120(call,except,notify,history){
    if(watch122.has(r.id)||missingFirst.has(r.id)||r.detail.anchor||r.detail.problems.length||r.detail.formats.length)retry.push(r.id);
  }
  let second,again;
- if(retry.length){
+ if(ids.length){
    notify('Перепроверяем спорные записи по свежей ленте.');
    second=await feed120(call,except,s=>notify('Повторная сверка. '+s));
    check(second.total===total&&sameSeq([...seen],[...second.seen]),'Состав стены изменился между проверками. Нужна новая сверка.');
@@ -845,39 +827,46 @@ async function audit120(call,except,notify,history){
    if(d.problems.length){r.decision='check';r.note=d.problems.join(' / ')}
    else {r.verified=true;if(d.individual?.confirmed)r.note='Сверено по одному дважды'+(d.formats.length?' · '+d.formats.join(' / '):'');else if(d.formats.length)r.note='Повторно сверено · '+d.formats.join(' / ')}
  }
+ // Never use an existing check or a previous operation as permission to act.
+ for(const row of rows){
+   if(row.decision!=='plan')continue;
+   const a=targets.get(row.id),b=direct.get(row.id);
+   try{
+     if(history?.blocked?.has(row.id))throw new Halt('Есть запись о прежней попытке. Проверить вручную');
+     if(approved123.has(row.id))check(await match123(a),'Отличие от предыдущего списка');
+     const ma=await mediaDescribe124(a),mb=await mediaDescribe124(b);
+     check(ma.hash===mb.hash,'Разные вложения в ответах вк');
+     if(approved123.has(row.id))check(mediaArchive124.get(row.id)===ma.hash,'Вложения отличаются от прежних');
+     row.mediaHash=ma.hash;
+     row.textHash=await fingerprint(a);
+   }catch(error){
+     row.verified=false;row.decision='check';
+     row.note=error instanceof Halt?error.message:'Требуется проверка состава вложений';
+   }
+ }
+
  const first=[...seen].slice(0,100);
  const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
  check(head?.count===total&&Array.isArray(head.items)&&head.items.length===Math.min(total,100)&&
    head.items.every((p,i)=>p.owner_id===-CLIENT&&p.id===first[i]),'Начало стены изменилось. Нужна новая сверка.');
  const plan=rows.filter(r=>r.decision==='plan'),unclear=rows.filter(r=>r.decision==='check'),candidates=rows.filter(r=>r.candidate);
  check(plan.every(r=>r.verified&&r.date<CUT&&r.id!==DONE&&!except.has(r.id)&&!permanent.includes(r.id)&&!nineIds.includes(r.id)),'Нарушена защита списка.');
- const watched=rows.filter(r=>anchors[r.id]);
- const clip=rows.find(r=>r.id===135235);
- const clipState=clip?.decision==='keep'?'защищена':clip?.verified&&clip.detail?.clipCheck?.confirmed&&clip.detail.repeated?'сверена':'требует проверки';
- const focused=candidates.filter(r=>watch122.has(r.id));
- const extraChecks={requested:individual.size,confirmed:candidates.filter(r=>r.verified&&r.detail.individual?.confirmed).length,
-   watched:focused.length,passed:focused.filter(r=>r.verified&&r.detail.individual?.confirmed).length};
- const stats={extraChecks,clipState,special:watched.filter(r=>r.verified&&r.detail?.repeated&&r.detail.anchor?.every(Boolean)).length,total,candidates:candidates.length,plan:plan.length,old:candidates.filter(r=>r.prior).length,octNov:candidates.filter(r=>r.period==='octNov').length,other:candidates.filter(r=>!r.prior&&r.period==='earlier').length,check:unclear.length,protected18:rows.filter(r=>permanent.includes(r.id)&&r.decision==='keep').length,repeated:retry.length,formatted:plan.filter(r=>r.detail.formats.length).length,blocked:candidates.length-plan.length};
- const summary=['Прочитано '+total+'. По условиям отбора '+stats.candidates+'. Подтверждено '+stats.plan+'.',
- 'Из прежних вошло в отбор '+stats.old+'. За октябрь и ноябрь '+stats.octNov+'. Других ранних '+stats.other+'.',
- '№ 135235 · запись '+clipState+'. Из 7 ранее спорных подтверждено '+stats.special+'. Защищено из 18 исключений '+stats.protected18+'. Расхождений среди кандидатов '+stats.blocked+'.',
- 'Из 10 ранее спорных в отборе '+extraChecks.watched+', подтверждено '+extraChecks.passed+'. Отдельная проверка по номерам '+extraChecks.confirmed+' из '+extraChecks.requested+'. Повторно проверено '+stats.repeated+'. Подтверждено с отличиями оформления '+stats.formatted+'. Всего требуют проверки '+stats.check+'.'].join('\n');
+const final=rows.filter(r=>r.decision==='plan');
+ const stats={total,plan:final.length,archive:final.filter(r=>r.period==='archive').length,
+   words:final.filter(r=>r.period==='words').length,check:rows.filter(r=>r.decision==='check').length,
+   keep:rows.filter(r=>r.decision==='keep'&&!r.absent).length,
+   excluded:rows.filter(r=>r.absent).length,priceReviews:rows.filter(r=>r.decision==='check'&&r.note.includes('#ОтзывыМП')).length,
+   old:final.filter(r=>approved123.has(r.id)).length,added:final.filter(r=>!approved123.has(r.id)).length};
+ check(rows.length===total+stats.excluded&&stats.archive+stats.words===stats.plan&&
+   final.every(r=>r.verified&&r.mediaHash&&r.textHash),'Сводка не совпадает с записями');
+ const summary=['На стене '+total+'. В предварительном списке '+stats.plan+'.',
+   'До 2026 года '+stats.archive+'. Январь по октябрь 2026 года '+stats.words+'.',
+   'Из прежних 316 совпало '+stats.old+'. Дополнительно найдено '+stats.added+'.',
+   'Проверить отдельно '+stats.check+', включая спорные отзывы с ценой '+stats.priceReviews+'.',
+   'Записи не изменены.'].join('\n');
  return {rows,stats,counts,summary,targets,direct,seen};
 }
 
-if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
- module.exports={checked120,anchor120,comparePost,capturePost,pair120,attachmentDelta,stable120,differenceText,linkText,classify,validateIds,audit120,excludes,permanent,expected,cases,CUT,OCT,reviewIds,wordOf,UnstableFeed};return;
-}
-const el=id=>document.getElementById(id),bridge=window.vkBridge;
-let stopped=false,busy=false,result='',next=0;
-function guard(){if(stopped)throw new Stopped('Операция остановлена.')}
-function show(s){el('status').textContent=s}
-function controls(){
- refreshControls();
- el('run').disabled=busy;el('stop').disabled=!busy;el('skip').disabled=busy;
- el('save').disabled=!result||busy;
-}
-function reset(){mediaReset124();current=null;disarm();result='';el('details').hidden=true;el('report').textContent='';controls()}
 function session(token){
  return async(method,params)=>{
    const feed=method==='wall.get'&&params.owner_id===-CLIENT&&params.filter==='owner'&&params.count===100&&Number.isSafeInteger(params.offset)&&params.offset>=0;
@@ -1214,7 +1203,6 @@ const approved123=new Map([[165513,["1ba00565e2b2e07bb9cc9fd98decf8348c0eefcf1dd
 [104972,["31b440031384b6e468d8fef60bf7c53d08fbc88e03e576163f9d2b70d17f9e35",1]],
 [104900,["2829bbf3c465e59adccb31e582dbf17ab4d316978b06f258734d57f8d75b9c00",1]],
 [104104,["99d8fefd3f83d21c5d9c6ba3789c5309330ecdd5ee86f85ce348a93c92430f4e",1]]]);
-// Keep the v1.23 per-post keys. Only never-sent posts may enter the queue.
 const skipKey124='vk:dec:wall:'+CLIENT+':skip:v1';
 let savedSkip124=null,skipBroken124=false;
 function readSkip124(){
@@ -1227,135 +1215,10 @@ function readSkip124(){
    return obj.value;
  }catch{throw new Halt('Не удалось прочитать дополнительные исключения. Проверьте локальное хранилище.')}
 }
-function restoreSkip124(){
- try{
-   savedSkip124=readSkip124();
-   el('skip').value=savedSkip124??'';
-   check(el('skip').value===(savedSkip124??''),'Проверьте сохранённые исключения.');
-   if(savedSkip124?.trim())note('Загружены дополнительные исключения из этого браузера. Проверьте их перед сверкой.');
- }catch(err){
-   skipBroken124=true;
-   el('skip').disabled=true;
-   note('Удаление заблокировано. '+err.message);
- }
-}
-function consistentSkip124(input){
- check(!skipBroken124&&savedSkip124===readSkip124(),'Дополнительные исключения изменились. Обновите страницу и проверьте номера.');
- check((savedSkip124??'')===input,'Не подтверждено сохранение исключений.');
-}
-function saveSkip124(input){
- check(!skipBroken124&&savedSkip124===readSkip124(),'Исключения изменились в другой вкладке. Обновите страницу и сверьте номера.');
- if((savedSkip124??'')===input)return;
- check(input.length<=20000&&/^[\d\s,;]*$/u.test(input),'Укажите только номера записей через запятую. Изменения не сохранены.');
- try{
-   localStorage.setItem(skipKey124,JSON.stringify({version:1,group:CLIENT,value:input}));
-   check(input===readSkip124(),'Не удалось проверить сохранение исключений.');
-   savedSkip124=input;
- }catch{throw new Halt('Исключения не сохранены. Проверьте настройки браузера.')}
-}
-function skipInput124(){
- reset();
- try{saveSkip124(el('skip').value);show('Изменения сохранены в этом браузере. Нужна новая сверка.')}
- catch(err){show(err instanceof Halt?err.message:'Исключения не сохранены.')}
-}
-function history124(){
- const snapshot=new Map(),restored=new Set();
- let broken=false;
- try{
-   for(const id of approved123.keys()){
-     const state=state123(id);
-     check([null,'ok','sent','absent'].includes(state),'Проверьте локальный журнал.');
-     snapshot.set(id,state);
-   }
- }catch{broken=true}
- const matches=id=>!broken&&(snapshot.get(id)==='ok'||snapshot.get(id)==='absent'||restored.has(id));
- matches.inspect=async(call,seen)=>{
-   if(broken)return;
-   for(const [id,state] of snapshot){
-     if(state!=='sent'||seen.has(id))continue;
-     guard();
-     // Require a complete feed plus two independent, consistent reads. Never
-     // interpret an API error, malformed response or changed result as removal.
-     const signatures=[];
-     for(let round=0;round<2;round++){
-       const response=await call('wall.getById',{posts:'-'+CLIENT+'_'+id});
-       guard();
-       const entries=items(response);
-       check(Array.isArray(entries),'№ '+id+' · не подтверждён результат прежнего запроса.');
-       const count=Array.isArray(response)?null:response.count;
-       check(count===undefined||Array.isArray(response)||count===entries.length,'№ '+id+' · ответ о количестве записей противоречив.');
-       if(entries.length===0)signatures.push('empty');
-       else{
-         const item=entries[0];
-         check(entries.length===1&&item?.id===id&&item.owner_id===-CLIENT&&
-           (item.is_deleted===1||item.is_deleted===true),'№ '+id+' · отсутствие записи не подтверждено. Повтор заблокирован.');
-         signatures.push('deleted');
-       }
-     }
-     check(signatures[0]===signatures[1],'№ '+id+' · ответы вк различаются. Повтор заблокирован.');
-     restored.add(id);
-   }
- };
- matches.restored=restored;
- matches.snapshot=snapshot;
- matches.validate=()=>{
-   check(!broken,'Не удалось подтвердить состояние журнала.');
-   for(const [id,state] of snapshot)check(state===state123(id),'Журнал изменился в другой вкладке. Нужна новая сверка.');
- };
- return matches;
-}
-async function commit124(history,input){
- const assertCurrent=()=>{input123({input});history.validate()};
- assertCurrent();
- if(!history.restored.size)return;
- check(navigator.locks?.request,'В браузере нет защиты от одновременного запуска.');
- await navigator.locks.request('vk-wall-'+CLIENT,{ifAvailable:true},async lock=>{
-   check(lock,'Стена занята в другой вкладке. Повторите сверку позже.');
-   assertCurrent();
-   for(const id of history.restored){
-     check(history.snapshot.get(id)==='sent'&&state123(id)==='sent','Журнал изменился. Нужна новая сверка.');
-     state123(id,'absent');
-     history.snapshot.set(id,'absent');
-     note('№ '+id+' · после запроса без ответа подтверждено отсутствие на стене. Повторная отправка запрещена.');
-   }
-   assertCurrent();
- });
- assertCurrent();
-}
-
-/* Archived ordered media fingerprints. The remaining records require an explicit
-   local baseline and a second independent wall scan. No network calls here. */
 const mediaArchive124=new Map([[165513,"78456bcc632d589d1a00b9292fb99fb699138114d335a98eeb0736baece1b6cd"],[165512,"07458a1b227ec1589b3c5586c8160e77e251aab27c4533e1baf62cd8e16675fc"],[165501,"b35037a5116461b9936f5820a6e82083c1ab1e1115101a840ad3b533bdbde668"],[165455,"674c68cb2298ba3422973b42a87ebcd2680d1ba9abc310dcc26544f7cecb24fc"],[165442,"89f64ee153a27fc9d8461f9725f67f4b7daf270d0a79b41f12dc61317c8f8b5e"],[165441,"6330ccee69fd6cc75b2b2d94b8c935688f7d68cc9f42888c525ba3ab4dfec170"],[165425,"ecd937a0d3d174dbc19730f1562ff0c3a929139cb03397bf46fb37f9f667f036"],[165362,"8055c1179fd81e6ec4b1681cf7d448d7aa54556c22fe95e803335f0e775e2694"],[165355,"7f70ec38ea8488c571464dcef66792841a2a8878cdc6c3e44b3d985b2da8911b"],[165328,"f1c1b2dc2edad4fa7d8db89b88d47e9f8081b20ad4d3df09c38a46724ebe7035"],[165321,"426c30416e1a2ba3444d82b075203dad2825f88fbeb112069a6efcc835d478dd"],[165315,"3d7d2bfdafa27e7cc816e73d9c0336cb737222152f1927971939ddaf03676ead"],[165282,"9468fd78c697ed64c053d966e7de7f3073ae7da0b2823cff75c72d5f2cf1cc14"],[165280,"5183e0f1eec15efc2d7ec925fefd5465d574acdd16ec8d77dd65e66317e52317"],[165249,"8daa8e1fa95adc5a9445e5dd23aeb71d99004d9896344a230c8c783902ef8447"],[165175,"e0fb7750bbf12fb9c0fc57de97147d7098a7b280cd928609036154aad008620e"],[165172,"413cf48ec1bc5d66cd7fc7b95751d1ee9c9c33e9897c1820ab2febc7eb8a8a1b"],[165148,"d7c79715ce712d6e72f0c90ca1ea417a8df89326181e27d55d1b644a96c42e26"],[165147,"5944e51692cc05f0729c6b386628ed393af429ac06422bd762fcacc1ee01aa85"],[164956,"15636eb0415ffd2230c13f028bf14df6a0b36715e2b70567980f3d2bb3e46d5f"],[164955,"6f74dba61a42a8c1a0b7ebb5d31ecd5cd37f4726d273fa07145826e488d30943"],[164913,"3304668dce831cac4a5da940cbc8ea4ad8a7fb9e5364c644642eb63589805f35"],[164904,"44e45ebf4603c6548a90285b2d2a4a5337622ad34131943154b0d04c6d014728"],[164895,"97f09e11d2202f11c816e378432eb9a3e9fdc507cb587a0a1e84b66192d42cf7"],[164839,"1513f9fde624fdb569fdef1311e7745bfb24023bb60ad417bdf4983c8f9cde7c"],[164836,"2c0a6f3c1e8a1a8f58ca705f4b37b60f1d21cdb63f23c7a9ea80acf1fb1bfe06"],[164814,"2984db3a9eff9db40088717033b584856e27eff7e13eb441f658a62a6cbf6dbc"],[164803,"c1066c088f864ba16f93cc81e873f7e5c48fd2903f7cc3a0419588afcce95260"],[164787,"cdd08f54cb59e3a267cba890f9546179ffc80bd4449cca9c7fd74eebd99c6099"],[164786,"ce746c67c86ced33b4c27fcd1bc5ec01f03f63855abf92bbbd3fb5702c40e770"],[164774,"c9ea3518080b1130ffb6126ec927ef6c0bbfa5d7f7ad82ee38c9f22cf52e6d39"],[164771,"ea35d3b65ded06102ac62d53f1bda1ed2a53c9d6e15336ccc04ec277be1a1c62"],[164764,"72a97522a941a08f921294c63e2106aa60cc037c0b9c7e045b509196245bbf65"],[164762,"642781502be1b8def96ef4f5a604f51edff2f26062c2744b40cf1309268cc70e"],[164678,"c8c4db909097deb770d4efa8ca82d2856f25abc5922a030181031d41d13db8c7"],[164645,"c8fb18012635c0156c74a08c2bacfaea4406cdc725fd57722222e2102fb9cd61"],[164644,"5f45343c3837304d7269a9f524f3cd0bf51504aa6b89f0b5cca54a27f8905438"],[164642,"d642ba953f6aa88a0269fec02d5bebd41613edd00b99f1969e73e13295f1ce61"],[164625,"6c46c9831243843d77a6346d3647a45f94fc8729f14a2a93d1fc6685bfe24c5c"],[164601,"61b59bfc3c35d453edbba8d3185283bb1fb7498d2bccdbb030817ff2ea405fc5"],[164586,"bbb8f150033ddcb1b05b6564bb010870b521262b3a49209c06a5cd100760297e"],[164583,"900d06ee47fe0a6ab9995a5ee2fec47637643149e333b1e48b49d949a33f233b"],[164518,"6cf016a187dc0cdd16f4daee96a203c5a3cdb92dbae76b664020e44037351cd5"],[164513,"60255dc7bbb8519342feb5107c9d099706b98126a3b690c2f49947de9cd01583"],[164508,"b773990ae85892dc763f6e7f297c0f3b8f26366f01d587014e92f06fdff3f3f3"],[164436,"f92a0998ed40cd4a8c23387ff1d685f061c7d14d2d91ae21e1e0096feecb06af"],[164433,"cdada98f3bb8d204b85bd89ee2a808a2810ffc5135039145b0670de0d9ea9905"],[164378,"6c84ca55e5dfbb813e45768c9b1ee40fa8b8015a6f9fdd6c8ef28ddbbea004fa"],[164358,"64f36eb059707b845a751a4918791a8ad1667d1164cdf002bd5011bb6d90d1f6"],[164186,"689ceb0d5ac0a92f2548e2e0586273dd4718d85df9558877c17fb11ac776e700"],[164169,"ee7ccf08503ebc4dea74e42d27a752e665f3c6724fddbb5d531f1dd0c6b8eb66"],[164057,"7408216b12ce129124feb11b529c841f08c5dd18a32114500ab2266b0586e3ec"],[164032,"9ae130a4c314d031eb6fdc5ab5c26632ffe0b7949a3fb6434a1d7c959e414780"],[163889,"271e9399d5d0730361a738d9c1b6f0a2949ba93bcff832ee78d3c378bc6e3c01"],[163828,"81ac5f2ead4908404a483962f0723802546d044350bdf8a841772b5c9d025195"],[163826,"6e1507732dc01a2794e34184b63ba68ebeb83045a7c6d2bcb06f7750ea9fe66e"],[163746,"465eed24788346300a71981a9973c08ffc6d6bf4225889e38e483147d59c2a89"],[163604,"1126cd8601fd0b03880fe906d0437345ccd801fb94e4116502cb01351199d82f"],[163543,"e582b323b0d03458acbee1a208de68be3a5da378ffd94c2cbbb80d3fcb741fe5"],[163441,"01be2f0dd0942a28b3549ad3a859b05c0b37539b4f2849f5e217de61d4178dfa"],[163424,"8ec73a623935a5711f1bbada0338eb2735ca9b7a6ff3b6990cd74f3ed055b2d6"],[163303,"c7ac5b9e32a595237cb03bdf6d8a029d6f3756927f9d9cb80018673af3c891be"],[163299,"3a586a3781aeca374c30d26d6605b7e998280570cbd3b6379ba91a13419f2bc3"],[163182,"ac7e1fa14f722d34092276d08e5c76da4f5cedb912e62acf5828cb4a81ef51eb"],[163143,"6e1395ca1135898f19a0f01287a3e84288830c7b401bd740f755c2758d5f83b2"],[163127,"b1e693cdc160dbae6d325553d6fedfc92ba06cad62dbc34a8b27bf9bdef6f6d2"],[163115,"ac164f81d16986c44e53ce597d5f1c5901e6d2f32403d617a8814dc0b33dd00a"],[163113,"bd7ddededa05f75bf01a350f995afb2583985756f4dc4d2cc015157750c4b6eb"],[163082,"3be5379111ce87403c74a62bdafc3644b19d3ab3ed5a4702192576589cdadb65"],[163075,"d26a508f76ee209a3271ee4d4515bc72e08debb8ef0b8073160d1fef6c4e43e5"],[163074,"9cdb36a7d9922649b2f4993020988a011fe8fb5a767a3be6d1b866cfbcf2267f"],[163058,"83ebed0551ff0374a35ec98c87cf0902ac96e5e27da56e4283299dbb8950f944"],[163057,"5903f72c165aa4c155620d78be260460a5b7b7a479a53fc7d872967eafca3dc0"],[163043,"fd0ca6bc1684347b7a8a816a7b009101daccb034c8635f1b3ff85a1ad2b2ef90"],[163025,"5def5bd2681a5f69050f65c0cf839e072a43929df8bfc86ce6b202ef349cfd43"],[163016,"2a54efea3820b2a6ed263121c467cebec5d70ebcb2393845b03fddea5d567a80"],[163007,"3e47d7e65d07cd1bb7bcace210edae3c43489591c6fb1af61b8bf32fe728f523"],[162994,"41af422e3db5b984083c5f1a430069f1cb21b468927b4b53c03e701101a5bd6a"],[162993,"ddf4664b3b0d1f44b7003dcd4f9c1632e8ea5035eaf1269203c99ceb2d2dabcd"],[162958,"a19c40a72142f27079c648b40b18690b654621cb3ec91505b5ddec379681f0b5"],[162894,"e3b4c716936a14d19d9aec35fb24f4061b95e058e678e615b67fc024b979e2db"],[162893,"c9cfd07467d1f51a4cfe6ef0e26fb4bb5b9bf41a836d5f66a261c5341fee2c07"],[162869,"5e777bee8c2b1f51c619ce875507834f46f82d574fdc864460bf9f3de38b5d87"],[162867,"a0024a568129b7e6dadfc6737091d93cf425058e1d8041e9372a1059d07f24f6"],[162854,"7fa7a230fc4ab70c23dd68cd6ff701c03ea4e6b78b3a6b14c9f63821946a3fae"],[162835,"eaa5f31a19cfc7c50affa23fa914143c75db4d9ba5d726f106f98d2b77eb658a"],[162827,"212279323726028700b893221042bbf5fdd71fe2cfd535ec4dd99601f150ccde"],[162751,"0993a8c0e17d28f9ab013e6a1ef5773d664815763aa3f7c760e92311b2fb73cf"],[162742,"801eaccc562b74552297d555e1dac193446b652737d7ecec17688c32710cddae"],[162738,"985cf1824007a8d21668c63da2488d506d57448c9e2f14d6d2fa6580be33ae8f"],[162725,"f98e70fd3058f32b3812f86abf7a04484a42a8ee65be17fbfbe89bc735154022"],[162721,"4e4d7acaf8992910b1eb9e29c24b85d737140fa3d26de2a850fdbf2cb9594a0e"],[162719,"b06932cbd02dc39b713548ef11fadd39b1a61d403c9c21cd322c130e612366d2"],[162706,"abf44dcc60dae0dc80b6cb1b97039859469e400261ae39a8f1398efa00bebf91"],[162691,"dbc3fbf996e644b5d78141b4add4692dd4cb608bf63034e8e9c6e8d448b59116"],[162657,"70c0e992e7cf53726e0e1a68c648b2c2005ff3c39decc50b78dcd4711868cacc"],[162624,"ee6a62ae24ae13480a9f02341e17b92b4eace3089baa00c11a14dd5077e642c6"],[162584,"ca46832752c9c73ccd9293413a685a941a08c80e41f38b7c675768f1f946c38c"],[162564,"f7c7d3423d33e35018f25c220370cbbc90667821d11a2ae025a4a77eb4de7f21"],[162558,"51abba1a01306c49cd9e95b833772e010c804aa300ea6b0758c1d077672815e0"],[162557,"b9c20890e8a19768bf30b291524559c90e90557cec3f47bf87ec144de8d58bec"],[162552,"2efef39869270dcfd5d2bcf3e8602c158763bc8fbf65dbb1ea34a8688bb6fd39"],[162545,"3f3509be3d2c34bd518a5ddd939cd5d0e9ed59b6ae215c7c312a4016267a4d9e"],[162525,"301019450667424b363825dbc3c33b8c17aa7b22678413a71cf15cbc8ef158b9"],[162515,"e923a9fb546d262be03832018f9d92923bd17c99d19c3546c5a3327b77b8b493"],[162465,"1e381be3ede39117ba615452ec54b53c00ff9cfb290f855bd0fa0cdbb18bdbd3"],[162423,"9036ba23843bf28f51754edaaf2f19a943e2527dc633f6cbba70bffbad9b23b9"],[162386,"b3cebb6fc94bd29495baf411340de0f2e1aa935a3066e4cf8f37ae97a874bfed"],[162384,"c52bee4aa7d6158d42343c7a88a6bcfd9692b3898b5aac669252b32888979a7d"],[162350,"f45e57ab32a8e57cd1222a338f7b06c565aee05e2a75356fd364d97c2710dd0b"],[162347,"6fe6e16acc50e4963d6db6e7b48fb8f99952822fda92182a417337a48797c2a3"],[162313,"e85b5bc720f127c3a0880c3e17d5d099e2af455577d4b883a5644930f1e9b46a"],[162310,"5595278dc9de6b865409a811075de828e41446306a0a4912cf9b1fe2991f3c1f"],[162309,"61772a68c620ba440fd5d2507e289f8c3fcb0d4b4398558ee10f3b8c60db3c9c"],[162307,"5a7cce0246cb4200f8ff2845ae21fcd347789eeadd4e792b66288b99b62c38ea"],[162297,"41684652b6194b0a9eb64df37ebcc8d17f8493d83124620efb4d056b77353307"],[162250,"2d6a08ad4041a9efa1c7f7b89e548b809d177ad99aafde9235a4b5d9b3f19cb9"],[161934,"c088c3e45f36a90c70a1cca9337f82d422e41572e2aafd4e5d1ed47b1b0a78fc"],[161880,"fe7e94b10c353ac1bad6e06085193e290a3938015b1a40a4f3c2580f568c19bf"],[161773,"5735ebf2b1f7207306fc2e5382e01419ec16bffc998a6ec66b62795d3f4e0bc6"],[161060,"9ccc84660e4c92544c7720f2bf65f7286e8e15efb570612c9257413f948f467b"],[160997,"70f5d2526e9720cc656c7d9ee9f31734636900034a405f67dcc164a10a1e8c30"],[160833,"e67a30af8503d60a57b1879f8eda0ff2129eaf330046664166c5967712ea83a7"],[159877,"7ad5642f8ef6f4b128256a19e97552079ec94bf4fd50cee347b766b59eacf426"],[159832,"63a238a5b85731967edd92836f8ef810f7d1139a941fdcc4e1a4dfcf52d1db1f"],[159822,"ae3ccaeca7c075e2f972bf50696241ebfd28b62066e22d52b5e6ef6f8ccc22f7"],[159493,"1797efd664442f29f02cf596db8a9baeac3a6d2740c54058b641e51c7b02b282"],[158774,"e26b85e0fc888248ce5e8a6428a29a0d869ef5850b96b2809e37a24365799294"],[158749,"3a0da40b5bcb3a7d30992643d319de3569bc5eb5b1acf46e97b7a8d5e1289fb2"],[158484,"4ccb39bde5d48d014d3b004529eed63c5d6e40cc30ae6e3d261e23dddd912c53"],[156781,"b4c0000a8072100d7224449b3fe3558fd68de12f4531422165c1e2d0d7be1310"],[155804,"721b1eb7dd98b3320aad10e0cfef72e65524fce2e5032e29a8cae0fd662d7e72"],[155047,"c696ab83c969ddf26d00e682ab9019ca10bec48fbbf7de7eaf9bbdf384377ec8"],[154989,"757c7d13d665f66bf317a4422c4cf88c6adaf5a9c9dbd749ccf79c0f0b084363"],[154974,"a7a1bc600cd66a3488f10e829e11ea424223042d8958c3d84763bbbed49c16ae"],[154855,"315e288aef3bd17705d4b5990198e845424f64c167118905aeef5503b0314e85"],[152419,"6caf395e970e81a90425c9ee6287667a0f4b2767c85c32d6f77f9ab2ba9f1035"],[151985,"e0d0e4884eeedb25da7c048fb7d805b0e48250773dfc8f8b28ed7ba608d63995"],[150518,"239b4d27d55e7f505f9824ad6e169e339190cbdd8f9a5485c8ff9d153409929b"],[149999,"de1e30698e64db87edbad650f18b9b4b1e6ac004217dc6c9c91c4a61814d3568"],[146887,"7e1e4b4037f01f654986584e3991864c15499b6da4979513f8c06cc52ee16d5a"],[146103,"f4adb5d14414bf1913da5631707cda28e97c99a1050b43c3ff1391500ec0e4c6"],[145844,"27674055311bd61c1f7786672e43004abe7169f573877e6a13feb119d477f5e0"],[144338,"7f6df4ba9c113f78abcc95ab736b857d58d250466a80a041671de3f3e7e0ab77"],[144010,"a9d87935ccf5625aa44003f2205f8e082d645550b1c0df98cefdd08378d687b1"],[142733,"847a25c948bf51093bb84757056ab53c69848ec29eca7c7bbb52cbcdb34c50c7"],[142688,"62a466eaacc3c7831c09ff8b520319a7cf737aadaa93e4633257522848b17134"],[142621,"db79e40b6fd1e4e84ac6b6ef143bcc54a87178db879fa16ae038de5db3f49d4e"],[142444,"858c123a141b3f0e1e3325873bf30293f1b552cf927087cfd8801e11dc4c27b1"],[142379,"500df9dbba6a9d0ae4032a04bfde7cb42821ed8e661f822e841b14f398f71a85"],[142196,"60d3d5b712d59266942a116e6fdd729585f7d300c22d003fba90124f23405708"],[142153,"5619d544767b4aac8a7f759074c2d6febab08a4d4ad44c95f68fd12f0a100854"],[142083,"34e36a3775ac854d80c9b2c9332fe007eff829d07828e63ad359771db13d5f10"],[141313,"b667ff590b5a715eb5769968dd0eb338136b02b824537f1cfedb05ab54e2b3e6"],[141125,"e7ad6c712472b911ca44de7315a2207e64a8dcbf0c31959494d694eb6fa2c208"],[140839,"4d8f47d1da324d9e3931247088c4afe1507d4a807ec71a2a2d0b2a4890334ebd"],[140122,"21d61008a20f92cc3b8bab26b938c7d128531b1d97e27b3bb2b73ca6929cac04"],[139648,"d967d39928cd57cef6a63404f81e123734e8230821bf5a4562aa417c23d661d8"],[138155,"80da91fb681bc8c5737451279fb5569c9ed06a5cbb6bf3aa15c95a4ff0b4003f"],[137666,"fe1b342a29fbafd5cddcd99c7b70a799f11637633ec9aea7a23161d7750a188e"],[137335,"f1d09e7013af15fe53511cc3efd2ce0cf265a6ec9d1ca7aa34b9dc2317639998"],[136794,"f791249a982739500e427b70f82e7dd12decb8aedb4d133f858c706960fc4e17"],[136681,"6ed2219b8f04feadbb2cc347ce58be6904ce7e065c66c2960aa863d42254ef86"],[136442,"875aca9b30c33fa74ba70d3bda0eeba5fcca51fce9a9917f40a4b6bb32af7320"],[136323,"718aba43d40ea7d402fd90bec2071418525d8f879c18065efdfdca36c4468963"],[135739,"48ad688d658e38d8e1c446a722adf80f1b265f43d3a9b79d924f2922ff49f2e2"],[135618,"24b67782d6d3bf0f2ae021cc135bffd522299f540757ecd0becb687d5c11ee43"],[135481,"4372788bf170f365a1183ca01ad4321aa33918ed502cb5fff9a8dd07e5d07bc4"],[135235,"e11e90984df31b569d17122ac877571dae6931095731c1a0bf5b1d1f61545dc8"],[134600,"9d8faf806c69db57c1e0858a2225f031184c1b985c753c5e968a3d17a05da532"],[134522,"e8e0d01b6258a21697b3aabf5dcf82d0a5da98aa41e3ad72a6a3a7c90e3cb29a"],[134434,"7a312fbbbe2eee42415a42dd000cd1755e040f03934eb9e158d1c9baa0dad9c1"],[134353,"2d3efaf348c3c7d6c78f25c56525ae4a3f4d7487b9137f09953b37bce6077c36"],[134239,"ee7e6827bcbdaf48327187b08a67184c047e07e8c6e1325c079cd94b777197f8"],[133203,"3a925d6d1017b4c76eb607bbdc6307229e1672748156e4b8c2f9f8371ac3c0da"],[132741,"918d2ed7f0acbbdeb84820b33e0bd30317def3425aab800edb9bf2b7a26a25ed"],[132219,"8e01219157f1af19240f9be9af746e4b10527861c57df3e3722e855c6e6b4ff5"],[132112,"b7dc5766371b3f8e4213ef33d4361e320ef55ed12e5636d47a957bbcb4198103"],[131456,"e96d1e4c854555bfb6cd3545266bda1a55eeb10ff003804066e0c12392dc9d03"],[130741,"5609142b126124199eca049729436296e8130c68526ad37051efb8344e8045e1"],[128817,"d2bff35142d144d420fdc4b101fe7d354e2d0eaf4c398baec1bf1da3954b0e58"],[127261,"be12c05b19a7ef0d2518551a79d145a458a685118c81eac4fd180c479009e490"],[127047,"f4fdf18f65c3365e542b31780db45b5353eaa8f32745c9ee414f3595e33523c9"],[125183,"fb360bef4618ba4f25eb5f04f3287e513be3d224c3a774d475a82b46f45ddb53"],[125155,"4591f28abc1748bae23db8707e3bf0b387ab9dd4059200d81c82fd2a20acf815"],[123752,"7f642c940140e48335a13a98173252dbdbac579a20d7edd6984511a0f4898f52"],[123598,"f43be293a786ec8dc810b150c89defa5946257e500731d3cb567892a44384e43"],[123313,"60fbae1615c0b52858dbe01f79a581a5b2f8034c71871c5948914e45cc739f56"],[121356,"30748fe26bcfc72c18e044864a0d4c0ce772c83eaa09dfc1b14917af043a4cc0"],[121260,"182d9b1a72bd2cd790d71729c493d30750fa8fc53f1060fd4f953550806f8c27"],[113783,"05fdb186dd16a39fc04eb1f147a3830f4c404954dd5cb6458302bc1a671efd2f"],[111355,"d3986a1e5f53e7b1ae1caf683d8ff9bf72cd06c4513106307196d1a499ed4558"],[108874,"d3f2d65b07ab9e16caaf5d0e72d1a3831c678cf496ab2d767d8c62464c9ddf53"],[106519,"8b6ede69a41665dd04f228cd65cf5d91485f1859d1f58a72ca32d94458aa7f11"],[105471,"6fe2565b1c352f37056acca2e7ebf07268004828c90a426e1c2fdd747483047d"]]);
-const mediaKey124='vk:dec:media-v124:'+CLIENT;
-let mediaOffer124=null,mediaSaving124=false;
-function mediaReset124(){
- mediaOffer124=null;
- el('mediaBlock124').hidden=true;
- el('mediaList124').textContent='';
- el('mediaCount124').textContent='';
- el('mediaStatus124').textContent='';
- el('mediaAgree124').checked=false;
-}
-function mediaStored124(){
- let raw,rows;
- try{
-  raw=localStorage.getItem(mediaKey124);
-  if(raw===null)return {raw,map:new Map()};
-  if(typeof raw!=='string'||raw.length>20000)throw Error();
-  rows=JSON.parse(raw);
-  if(!Array.isArray(rows)||!rows.length||rows.length>121||JSON.stringify(rows)!==raw)throw Error();
-  const map=new Map();
-  for(const entry of rows){
-   if(!Array.isArray(entry)||entry.length!==2)throw Error();
-   const [id,h]=entry;
-   if(!approved123.has(id)||mediaArchive124.has(id)||map.has(id)||typeof h!=='string'||!/^[a-f0-9]{64}$/.test(h))throw Error();
-   map.set(id,h);
-  }
-  return {raw,map};
- }catch{throw new Halt('Не удалось проверить сохранённый состав вложений. Удаление недоступно.')}
-}
+for(const [id,h] of [[165078,"c18bd9deaf15c1c7fa1adf55c670144b4097efa90c845edf930ee0d658dd4e86"],[164143,"6a27ee71c65d62182112031722a6a49c7b36962b3b11a81ea3ff9db8ac23650f"],[163969,"cd08e531a29639430dc49cc07e10fe9b5432187a34fa57ac457aae64f031eafc"],[163732,"557f33376c2371d3b56e014095e2330e0cb13836864ea2ee98a5e3799ac08ae1"],[163495,"7d1850263a6472534c76a7d30fcb8aa33d2863cd183420b4b516bb044eb3e22e"],[163432,"3e88fb05038d2a0cce3dc2448a6396389876c98f748334743d7cf1e76447b88e"],[162783,"02054245b5f8c59af3976717697c4e41ceb1da65b95c2ec5849a1e2cab6a75a7"],[162548,"e4bcbe9c99afe3dd5e5aa9b944bd110afd57c1455f2ee72c00932749a9dc38e9"],[162543,"ec0882c93c4207f930a31279eef6b204ad29b9c998b20f7439ea915fc10ec1af"],[162511,"ef2b961eca1f8e7ae934056a32a274f573a329bb162a8557e18e2919fc857606"],[162314,"79bc86c8f148ace6896adf19c4cf10c6ee3c0e98d664ec5ac6ddd6bd2e579ced"],[161457,"34bc19b5de17a9345e28685f71c29e1e06054d92dacba06ad3528eef9f046b75"],[161347,"96c578743aaf8c5dcf47dca6d2209fe07e40c8b78b81f89f9dca456205c050a3"],[161317,"a6e8c6de24e15b1b6c3696a4790e7bf36965857bd97b8c878b86b0bac558d078"],[161235,"7965236f0ac50e854df7de1c681e350760cd04e0c3e6d7fcc004713e4c8ddb86"],[161064,"08dedcda0811961e6bc78d132efe9d61a13622d805e170b1337820b799d8482f"],[160328,"b042fb4beac2b2537fd107d440780659a63dbb63356998e839b9a2fbb6855c2e"],[158945,"2d1430683a10b8bc0e54e6b7c7183683ca8da18d2a6e8b292d30af40cdcd5b87"],[158175,"f36d8c860d0653e37cda42021931ea331a4d023a6b0c2fb7e3fa62a8469237c3"],[157953,"bb7f8f3c94db64420f2e6c611a8f6d653fe4714892c6913b41f5d390e0abe56a"],[156966,"7270e913ba49f42a3c383fb25bef352ec08a9c8c7df6266608ea3dc5b9f1dd08"],[156674,"a55ee876b1347303cf9fc43fcf0b1f98599a2cb3532a163c32ff37ef899c12cd"],[156062,"19cd5c03ecd0fc840f2ece874c61502a0d3093cc10e9312b06241c78be8e8984"],[155930,"f7347ae24dde8228f50d84b75421a78bd5311d9f1bc97740203a41d17739f43d"],[155845,"fbdcc0947c8aa70c31b92dff23e98322ce52d61ca74f72961acd8be75df49043"],[155101,"466781b12b62d8b69d93ca34bebbb8a0c0b7c5aa7f20de3f98a87ee1af662242"],[154979,"a045f6d4c12ba3d2fb0b91497117cbd850dfc4b0530c665d8c9d055681d4017b"],[154877,"16b354c7a2a78405770d1f609c2b28836d375cf7be3369cec7ef6d4bc14d67b0"],[154316,"dbeea1cfdc42ef92a1a62576ef5017559aa2719427d5903d03215f31943f45c0"],[154224,"64154ec350e22e692d970861401eebc162484de5766c6cd52aba3e839da250d6"],[153974,"a7587a50362313bf4c3f20b57274cd649cfc112c81bd5e9b68c65f64c596097f"],[153837,"47cb6aee2acc290345f417d924b456151431b0d6d9914841bf3444df8f648757"],[152853,"d289ba525aa42fc25f598839a232b67075364716ce413977de9b767db0390c14"],[152681,"d7ca00b5f297f8629c3835170af44c7ba976756f87076ebb9bc6bdbd218750e1"],[152238,"b6638a78ba7819f12a484607b05c197d4773bcf5ba1ead8c8690ebffc76f43d1"],[151875,"85fac6dcaca7953c8a183cfb17278a3ce3dfdbfbc4b18e32afefef19e630e4f1"],[151700,"1703be7babd54f8846eaf777eac438fe65dbde3d7ec20f36ade3f0c8a0365eed"],[151518,"c1cb6330165bc672e8e45f736a388dc4edfa22e47bd8e0235b3d4e5c9f8e55a1"],[151196,"288f7b44730f050a8a85517ecb0d6f87c52764096330b0ab545545cb8c35759b"],[150824,"f8c3ee4a34da8eb24fbc1ddda9f0de008e7a2047bd427fc7f0e86b3b7b17ce8e"],[150486,"c69c6f49e50af04a107ec7ec3edb8f88845cc1b92c850d13c5f5195201da9345"],[149677,"ecdcb22c84bbec23d0d3632711273c7c8ee36a330ad966d5124c8fc1d96b9aa2"],[149436,"437a56f733daf126d51c08a19a6b8688f6d95f784fdb18b395b60af0b1c5a0a5"],[149324,"7835405e9bc3ebc83c3f955383e8438e68b77972e16599ccbccca2a42adbedf8"],[148910,"668a4aa08283d5d059a7c4c0868cc976d49b4283806d9a3df0bf509837f04d7c"],[148851,"96b9db2b6c145a4539b7f1e893db18921df817543001c62cc30510f5a0c7844e"],[148662,"6b531e3f3b98cdcc6e2be23a3236eb309143d24dd5f43d1fcdd3aa328e1ab81b"],[148479,"20baeb2f4c487bec1381b6aa1cbe3c42ad86aff0817c916bdc4618831b568926"],[148377,"e367015b6611721f16ca03e67a39388439dae6717cdfc1cc3fe66560e832caa9"],[148341,"e0fce639d63c5df36483b24ef32157ecce6777de89e85cdcc9cc28f0ed9963b6"],[148318,"a72223eb85820349b633a118937b8372e0def2f7bcf50309c8bb67dffc95d8fb"],[148186,"34973fd22d57ff7152739ff25512505d37a406f1687c24aeaa8ee3c9b819bbca"],[148112,"255d9b22a57612424be0a75c975cc098b2fad325ff858a26bdecf79a8763ad64"],[147901,"8c0fb94386684e1e5ad17c7f6b49e737977adb170b6d46ea31392a64eb431bbb"],[147721,"95605fbb8f523552716ed4c426115c36219d7bca68b87ac1fd454c83323e3c81"],[147714,"d4faa1f819641afc59a56a1fb1b59bddfd5d199fe2aab507547246688e6e349a"],[147635,"0be9735584a79eb3ee4d27ebb6421941df06c2739944bfb68146ab4fa4ef110b"],[146746,"129d7419396acdc6624f72c2b4782ea6fa851112d9ce4747bebafed41757055d"],[146066,"56e1347000caa4ae4db554f8c2aac33bf34b56094cb0ca330e31670f1f004728"],[145749,"28b7245a2379ae73def148180ba33e4947fb761e67c862fbc153b219efe6d4ad"],[145305,"ea4bab6814898271aa8ff8fed554946684f3c91dda46a545b2df5e46358be783"],[142579,"90449bc038fa7b0ac598b0360471e5a683e360ad298cc59a31e22aabdde9be99"],[141893,"58218d3b79b473f673d1e5ac83af8302492fffc86f7f6ab9fcb0c361c2fc5a31"],[141394,"37d503580b289f8d00fc27da8765908ab2b0093e1615abd8250d043e9cf9c79c"],[141123,"21c7c5209a599970bda840b554e2011b3d595a9e48a7041bb4ad60f53a36d671"],[140988,"94e79241e3603675d15ef105988d09f5bce0a99f0e7f597392f537193992df06"],[140963,"344be9b6fefc46e0becf8f9eefe75e078ab72bd261e79d6f3e79b335672cb5cd"],[140381,"faf01ffb06a501a837c45d095b21de35d1964e12dff18cd4be155b768938edab"],[139839,"00932b0fcad4e207fa78ccd7866db56dcc691d6f71de471fb95e491a7cc72d53"],[138664,"f9e7effd8f192da19bf52a194124b69bc90c7f1e441e9ee6bd84aa0907e362de"],[138662,"2c83028a282d165c99fac7609a41bc47e1dcd3a75a7e99aecacef66556dc7325"],[138471,"b2f2e56d68dcd7d9ddbe11a6c591e2f8a21fd7c08522174a43d9a3e868f7c259"],[136698,"61ef9e139f8183cf897b19ac10ce7f40d71e0d05fdfe29b77b7c0832e74a1352"],[135371,"9cd3d62648fa8856e0de97564aeb32b279c6c3b8ea6b1087302eff50ccbf836c"],[133723,"4e454c8fbd1ad09d1fb8876c3f42457ced52d1f0bc21c9137090489fda5ecd36"],[133658,"8d08f3c906bcaaf28295383bf4cc7872e79d8b71c6a3a8caa10bb4389bbd47f0"],[133642,"b2c0d36e515113ef4128fe6427a1e127a3b9e0bc4745ca6e8f5ad61e783307f5"],[132929,"3ebe7c5dce6947ab719ab5772b55d5efe735ac9ca102e4c226f288c4ed543ea3"],[132265,"fcc524e60ebf6161d8b4353e648df9aa7594b40c07050e75e63ee3597edde7d8"],[130848,"faa17a927c5ef985a1b79f7b4af3b1407b7620ed5d4774ba3bb6b3abd8830e0d"],[130585,"7df9f847b68127712d2f8395be5f4c49ed0f98013574f2be9f03314894f995ea"],[128992,"54cefa27737531aa67f58907503276a057c28b6651fb67c6189b3c3fb86bdb3f"],[128856,"811496a7f9d1598c85a95fce5c5dd9618afcad28fb5e192b83065b5b77a568ef"],[127915,"e0be3761720505688923a2a1f32ca6c70049d191351897f7c39e95c85cc4d994"],[127387,"0e36e9a82e5f890ed516d66a404d56e252e3e4586dbcbf6201f3d57a58dee1fd"],[125820,"f6db0d9a33f50d60ec1215fd46a0a0a9d86081a00c321642c6d50dedd30d974a"],[124936,"d70fb63d1d9db1a1cf90bad862fb9bc482bd24c5f195df9b8cc0d6ecf22abd38"],[124401,"9c3a24d026a94beb5884f2698dc529a6d3426696633830b399c6c58a0def3bc5"],[123941,"524da91fcb60038397c6d75b5f8d6295c2677b2fe704dcbebf37a0cac871abc4"],[123188,"cf977c7041a71d17da8f879a0c5133c9cf200ee7a8a45135d6f20cb1dc768bc2"],[122201,"15eff6d83a16bbdb22236c14ade2d109f0f44c956983a9780d08dbed70d3e1a9"],[119688,"4fbef22bee43214351fc021dd391fd5e0e206bbff79f9826d3eee12d94a08373"],[118321,"6e16eff431f9405eb0e9413ecbf35901bf3fbe18a6ee6861c9410725b4ad74c7"],[118306,"e24b736337b464766d28cea2e8cd14a85aff82d3a100e4f4ebbddd27f6104981"],[115255,"ebc17107680d26741bcfbd073852de2533939ef1342094e6fdc194212458ae93"],[113795,"46ba13f6fc3d31b78dcbf949b82ba1f1dabb51014c4a266bacddd21042fac57d"],[113788,"1f9751a82a3348a2a297d58777c8193b288c7993e2388d4f3ca2f83e8522fae6"],[113618,"c6becbabf74b15cff34cbc4fe76ec2fbcf6f5cccc0b4036d80cc35ecd5935901"],[113492,"87a4a34b29d17ba1d9de5fde037873427bc8997ca68c53800dbe2c282b6b3b3b"],[112801,"2fbc1e1dd8e14ab71f0ea1425a4974d61baa83cca41c587008e2a8414925164c"],[112674,"cdaa6095ab6c9518688a46672f9aa2b1d998a270437c8e63c78fa703f74a69fa"],[112416,"35d075b6c50b22ad608bc11ee867966072c94d5070c7d5ee6a3078937f2f010f"],[112178,"0457bde206b92c25ef4649cc932fa650e4f647000eb5c78c0751a55109ece297"],[111579,"a855f19df18ff5f337d87cfeb375c9672df51c5b47050e98f809a6148b32f06c"],[111428,"992c99ae2a633f718dc4681ca483a823d00d8393c7151a4db693478e7813e0bf"],[111329,"994ce9e3607a7cdcde497d491f9cd96f147ab33ffabdb20789d55f4678e64be1"],[110975,"c2a5e3d2c53a7e31d821e9761129dfd2f5ef7770355637c5ff381d3dd6c449cf"],[110891,"f6165fddd57867f276f906b6c9cc4cfc1f030f3c3063a2d9a11b03ac157ba626"],[110870,"08dba32f981bf3b5c341b411c1847fca1a7a0d8d793d0ee8ecb8cdef618c0878"],[110680,"b4a8ef378bf4ec9322f93087bb4165d0bfed8e0ddd3c9327e5e741b9ea023d57"],[109813,"2a4592aac6abb4ed060f1169a4165f57a866eb23f64e1e9bcdfcd5e8737e0744"],[109783,"2f441e8fbf79b535efdca5722d7850ef76a7d0d626edb6ce787f2ea26f52dabf"],[108436,"de21824fff8f49b0284a72623e3421253149fd03c517aaf05eb3cc8ced2425f9"],[107432,"1c7480569c751ba77948bbac4e7b329d6e5c4377089f99f94dd43de38ada8fe5"],[106348,"589f168813a3200a7fe2978406e552d2d4907dd606ccebc6c80d4c4751925055"],[106249,"8032b87da60b3af98299b58a70730d8ff4634c777533386e42f94949717e693f"],[106028,"76f1c6b3419e1458268dc29d70a14baaeabf1f170146afe24fc4a5aa7c43d6e5"],[105345,"054b7bdad8198b6c7578aaee2585d39d64aebcada44641f605f266e44296db5a"],[104972,"c265fa90b8efa998dfd0339ee3cc31c6e9c64ca2e3f6357b2498bc6e5789d7bf"],[104900,"e881cbf3d9daca4b09f9180e28ad95591d9303b8080ad6f1135139b0340c20a5"],[104104,"44eb04fd95734943aa400ba39bd3be27d124aee610d1f9819079fe53515cbd7f"]])mediaArchive124.set(id,h);
 async function mediaDescribe124(p){
- const ref=approved123.get(p?.id),attachments=p?.attachments??[];
+ const attachments=p?.attachments??[],ref=approved123.get(p?.id)||[null,attachments.length];
  check(ref&&p.owner_id===-CLIENT&&Array.isArray(attachments)&&attachments.length===ref[1],
    'Не совпадает количество вложений или номер записи.');
  const keys=[],labels=[];
@@ -1380,305 +1243,85 @@ async function mediaDescribe124(p){
  }
  return {id:p.id,hash:await digest120([CLIENT,p.id,keys]),labels,keys};
 }
-async function mediaMatch124(p){
- const {id,hash}=await mediaDescribe124(p);
- return (mediaArchive124.get(id)??mediaStored124().map.get(id))===hash;
-}
-async function mediaPreview124(posts){
- mediaReset124();
- check(!mediaSaving124&&mediaArchive124.size===195,'Дождитесь сохранения состава и повторите сверку.');
- const saved=mediaStored124(),missing=[],ids=new Set();
- for(const post of posts){
-  guard();
-  const item=await mediaDescribe124(post);
-  check(!ids.has(item.id),'Повторился номер записи при проверке вложений.');
-  ids.add(item.id);
-  const known=mediaArchive124.get(item.id)??saved.map.get(item.id);
-  if(known)check(known===item.hash,'№ '+item.id+' · изменился состав или порядок вложений. Проверьте запись.');
-  else missing.push(item);
- }
- guard();
- check(saved.raw===mediaStored124().raw,'Состав вложений изменился в другой вкладке. Повторите сверку.');
- if(!missing.length)return;
- const list=el('mediaList124');
- for(const item of missing){
-  const li=document.createElement('li'),link=document.createElement('a');
-  link.href='https://vk.com/wall-'+CLIENT+'_'+item.id;
-  link.target='_blank';link.rel='noopener noreferrer';
-  link.textContent='№ '+item.id;
-  li.append(link,document.createTextNode(' · '+item.labels.join(', ')));
-  list.append(li);
- }
- mediaOffer124={at:Date.now(),input:el('skip').value,raw:saved.raw,missing};
- el('mediaBlock124').hidden=false;
- el('mediaCount124').textContent='Нужно проверить записей '+missing.length+', вложений '+missing.reduce((n,x)=>n+x.labels.length,0)+'.';
- throw new Halt('Проверьте и подтвердите текущий состав вложений, затем повторите сверку.');
-}
-el('mediaSave124').onclick=async e=>{
- const offer=mediaOffer124;
- if(!e?.isTrusted||busy||mediaSaving124||!offer||el('mediaBlock124').hidden)return;
- if(!el('mediaAgree124').checked){el('mediaStatus124').textContent='Сначала проверьте список и отметьте подтверждение.';return}
- mediaSaving124=true;el('mediaSave124').disabled=true;
- try{
-  check(navigator.locks?.request,'В браузере нет защиты от одновременного запуска.');
-  await navigator.locks.request('vk-wall-'+CLIENT,{ifAvailable:true},async lock=>{
-   guard();
-   check(lock&&!busy&&offer===mediaOffer124&&el('mediaAgree124').checked&&!el('mediaBlock124').hidden,
-     'Подтверждение прервано. Проверьте, не идёт ли другая операция.');
-   const age=Date.now()-offer.at;
-   // Only the read-only review may last two hours. Saving it discards this
-   // scan. An independent, fresh wall read is still required before deletion.
-   check(age>=0&&age<7200000&&offer.input===el('skip').value,'Условия изменились или время вышло. Повторите сверку.');
-   consistentSkip124(offer.input);
-   const saved=mediaStored124();
-   check(saved.raw===offer.raw,'Состав уже изменён в другой вкладке. Повторите сверку.');
-   for(const {id,hash} of offer.missing){
-    check(!mediaArchive124.has(id)&&!saved.map.has(id),'Нельзя заменять уже сохранённые вложения.');
-    saved.map.set(id,hash);
-   }
-   const raw=JSON.stringify([...saved.map]);
-   localStorage.setItem(mediaKey124,raw);
-   check(mediaStored124().raw===raw,'Не удалось подтвердить сохранение.');
-   reset();
-   show('Состав вложений сохранён в этом браузере. Нажмите «Сверить без удаления» ещё раз.');
-  });
- }catch(err){
-  el('mediaStatus124').textContent=err instanceof Halt?err.message:'Ошибка сохранения. Проверьте доступ к хранилищу и повторите сверку.';
- }finally{mediaSaving124=false;el('mediaSave124').disabled=false}
-};
-
-const logs=[];
-let current=null,armed=null,pending=0;
-function note(s){
- logs.push(new Date().toISOString()+' · '+s);
- el('progress').textContent=s;
- el('journal').disabled=false;
-}
-function state123(id,value){
- try{
-   const key='vk:dec:wall:'+CLIENT+':'+id;
-   if(value)localStorage.setItem(key,value);
-   const v=localStorage.getItem(key);
-   if(value&&v!==value)throw Error();
-   return v;
- }catch{throw new Halt('Нет доступа к локальному журналу. Проверьте настройки браузера.')}
-}
-function disarm(){
- armed=null;
- el('confirm').hidden=true;el('agree').checked=false;el('proof').value='';
- el('numbers').textContent='';el('preview').textContent='';
- el('erase').disabled=true;
-}
-function entered(){
- return armed&&el('agree').checked&&el('proof').value===String(armed.number);
-}
-function refreshControls(){
- el('rights').disabled=busy||!current?.ids.length||!!armed;
- el('erase').disabled=busy||!entered();
- el('proof').disabled=el('agree').disabled=el('cancel').disabled=busy;
-}
-const allowed=p=>p&&(!Object.hasOwn(p,'can_delete')||p.can_delete===1||p.can_delete===true);
-const fresh123=p=>Date.now()>=p.at&&Date.now()-p.at<900000;
 async function match123(p){
  const ref=approved123.get(p?.id);
  return ref&&p.owner_id===-CLIENT&&p.id!==DONE&&p.date<CUT&&
    (p.attachments?.length??0)===ref[1]&&await fingerprint(p)===ref[0];
 }
-function input123(p){
- consistentSkip124(p.input);
- guard();check(p.input===el('skip').value,'Изменены исключения. Сверьте стену заново.');
+if(typeof module!=='undefined'&&module.exports&&typeof window==='undefined'){
+ module.exports={classify,wordOf,excludes,validateIds,cases,CUT,YEAR,permanent,reviewIds,approved123,mediaArchive124,audit120};return;
 }
-async function prepare123(scan,except,input,history){
- const {rows,stats,seen,targets,direct}=scan;
- check(approved123.size===316&&stats.check===0&&stats.protected18===18,'Есть расхождения. Сверьте отчёт.');
- const ids=rows.filter(r=>r.decision==='plan').map(r=>r.id).sort((a,b)=>b-a);
- const set=new Set(ids);
- check(set.size===ids.length&&ids.every(id=>approved123.has(id)),'В отборе появились новые номера. Проверьте отчёт.');
- let done=0,absent=0;
+const el=id=>document.getElementById(id),bridge=window.vkBridge;
+let stopped=false,busy=false,result='',next=0;
+function guard(){if(stopped)throw new Stopped('Операция остановлена.')}
+function show(s){el('status').textContent=s}
+let value=null,previous=null;
+function reset(){
+ result='';value=null;el('details').hidden=true;el('report').textContent='';el('save').disabled=true;
+}
+function draw(){
+ if(!value)return;
+ const filter=el('filter').value;
+ const fmt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow'});
+ const rows=value.rows.filter(r=>r.decision===filter||r.decision==='plan'&&r.period===filter);
+ el('report').textContent=rows.map(r=>['№ '+r.id,positive(r.date)?fmt.format(1000*r.date):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n')||'Записей нет';
+}
+function journal(){
+ const blocked=new Set(),confirmed=new Set();
  for(const id of approved123.keys()){
-   const state=state123(id);
-   if(state==='ok'&&!seen.has(id)){done++;continue}
-   if((state==='absent'||state==='sent'&&history.restored.has(id))&&!seen.has(id)){absent++;continue}
-   check(state===null,'№ '+id+' · запись уже есть в журнале. Проверьте стену. Повтор заблокирован.');
-   if(except.has(id))continue;
-   check(set.has(id)&&await match123(targets.get(id))&&direct.has(id),'№ '+id+' · расхождение со списком 1.22. Проверьте отчёт.');
+   const state=localStorage.getItem('vk:dec:wall:'+CLIENT+':'+id);
+   check([null,'ok','sent','absent'].includes(state),'Проверьте журнал предыдущей версии.');
+   if(state)blocked.add(id);
+   if(state==='ok'||state==='absent')confirmed.add(id);
  }
- input123({input});
- await commit124(history,input);
- await mediaPreview124(ids.map(id=>targets.get(id)));
- for(const id of ids)check(await mediaMatch124(targets.get(id))===true,'№ '+id+' · не подтверждён состав вложений.');
- input123({input});history.validate();
- current={ids,except,input,done,targets,direct,at:Date.now()};
- note('Сверка с версией 1.22 завершена. В списке '+ids.length+'. Подтверждено ранее по журналу '+done+'. Подтверждено отсутствие после потери ответа '+absent+'. Дополнительно защищено '+(316-ids.length-done-absent)+'.');
+ const hist=id=>confirmed.has(id);
+ hist.blocked=blocked;
+ hist.key=JSON.stringify([[...blocked],[...confirmed]]);
+ return hist;
 }
-async function wait123(){
- guard();await new Promise(r=>setTimeout(r,Math.max(0,next-Date.now())));guard();
- next=Date.now()+550;
-}
-async function role123(token){
- await wait123();
- const r=await timed(bridge.send('VKWebAppCallAPIMethod',{method:'groups.getById',params:{
-   group_ids:String(CLIENT),fields:'is_admin,admin_level',v:'5.199',access_token:token}}),25000);
- guard();
- const groups=Array.isArray(r?.response)?r.response:r?.response?.groups;
- const g=Array.isArray(groups)&&groups.length===1&&groups[0];
- check(!r?.error&&!r?.error_data&&g?.id===CLIENT&&!g.deactivated&&(g.is_admin===1||g.is_admin===true)&&[2,3].includes(g.admin_level),
-   'вк не подтвердил права редактора или администратора сообщества № '+CLIENT+'.'+code(r));
-}
-function authorize123(p,token){
- input123(p);disarm();
- const one=p.done===0||p.ids.length===1;
- const ids=one?p.ids.slice(0,1):p.ids.slice();
- const number=one?ids[0]:ids.length;
- const first=p.targets.get(ids[0]);
- armed={p,token,ids,number};
- el('title').textContent=one?'Одна запись № '+number:'Остальные записи · '+number;
- el('preview').textContent=one?new Date(first.date*1000).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})+' · '+first.text.slice(0,350):'Проверьте все номера перед подтверждением. После запуска приложение обрабатывает их по одному.';
- el('numbers').textContent=ids.join(', ');
- el('prompt').textContent=one?'Введите номер записи '+number:'Введите количество записей '+number;
- el('erase').textContent=one?'Удалить только № '+number:'Удалить '+number+' записей';
- el('confirm').hidden=false;
-}
-async function exact123(call,p,id){
- check(approved123.has(id)&&p.ids.includes(id)&&!p.except.has(id)&&!permanent.includes(id)&&!nineIds.includes(id)&&id!==DONE&&state123(id)===null,'Номер защищён или уже обработан.');
- const a=p.targets.get(id),b=p.direct.get(id);
- check(await match123(a),'Запись отличается от версии 1.22.');
- check(await mediaMatch124(a)===true,'№ '+id+' · изменились вложения.');
- let c;
- for(let i=0;i<2&&!c;i++)c=(await direct120(call,[id],()=>{},'',1)).get(id);
- check(allowed(a)&&allowed(b)&&allowed(c),'Запись недоступна или вк запретил удаление.');
- check(aligned122(b,c)&&b.comments?.count===c.comments?.count&&!(await checked120(a,c,p.except)).problems.length,
-   'Изменились запись, вложения, комментарии или условия отбора.');
-}
-async function absent123(call,id){
- for(let i=0;i<2;i++){
-   const r=await call('wall.getById',{posts:'-'+CLIENT+'_'+id});
-   const list=items(r),p=list?.[0];
-   check(Array.isArray(list)&&(list.length===0&&(Array.isArray(r)||r.count==null||r.count===0)||
-     list.length===1&&p?.owner_id===-CLIENT&&p.id===id&&(p.is_deleted===1||p.is_deleted===true)),
-     'вк не подтвердил отсутствие записи.');
- }
-}
-async function remove123(q){
- const {p,token,ids}=q,call=session(token),start=Date.now();
- for(const [index,id] of ids.entries()){
-   input123(p);
-   const prefix='№ '+id+' · '+(index+1)+' из '+ids.length+'. ';
-   show(prefix+'Проверяем права и запись.');note(prefix+'Начало проверки.');
-   const before=Date.now();
-   await role123(token);
-   await exact123(call,p,id);
-   await wait123();input123(p);
-   check(before>=start&&Date.now()>=before&&Date.now()-start<2400000&&Date.now()-before<60000,'Истекло время операции. Нужна повторная сверка.');
-   check(await mediaMatch124(p.targets.get(id))===true,'Изменилось подтверждение вложений.');
-   input123(p);
-   check(p.ids[0]===id&&state123(id)===null,'Изменился журнал или порядок записей.');
-   state123(id,'sent');pending=id;
-   note(prefix+'Попытка удаления.');
-   const r=await timed(bridge.send('VKWebAppCallAPIMethod',{method:'wall.delete',params:{
-      owner_id:-CLIENT,post_id:id,v:'5.199',access_token:token}}),25000);
-   check(r?.response===1&&!r.error&&!r.error_data,'Нет подтверждения от вк.'+code(r));
-   await absent123(call,id);
-   state123(id,'ok');pending=0;
-   p.ids.shift();p.done++;
-   note(prefix+'Удаление подтверждено. Всего по журналу '+p.done+'. Осталось '+p.ids.length+'.');
- }
-}
-async function action123(e,write){
- if(!e.isTrusted||busy||!current?.ids.length||(write?!entered():!!armed))return;
- const p=current,q=armed;
- busy=true;stopped=false;disarm();controls();
- try{
-   input123(p);
-   if(!fresh123(p)){
-     note('Срок сверки истёк. Обновляем список без удаления. Понадобится новое подтверждение.');
-     busy=false;return await run(e);
-   }
-   await validateIds();input123(p);
-   check(navigator.locks?.request,'В этом браузере нет защиты от одновременного запуска в двух вкладках.');
-   if(!write){
-     note('Проверяем права на стене № '+CLIENT+'.');
-     const auth=await timed(bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall,groups'}),90000);
-     guard();check(typeof auth?.access_token === 'string'&&auth.access_token&&!auth.error&&!auth.error_data,'Нет разрешения вк.');
-     await role123(auth.access_token);
-     authorize123(p,auth.access_token);note('Права подтверждены. Проверьте номера и введите подтверждение.');
-     return;
-   }
-   check(q?.p===p&&q.ids.every((id,i)=>p.ids[i]===id),'Список изменился.');
-   await navigator.locks.request('vk-wall-'+CLIENT,{ifAvailable:true},async lock=>{
-     check(lock,'В другой вкладке уже идёт операция.');
-     input123(p);check(fresh123(p),'Обновите сверку.');
-     reset();await remove123(q);
-   });
-   show('Подтверждено за этот запуск '+q.ids.length+'. Сохраните журнал.'+(p.ids.length?' Для продолжения снова проверьте права.':' Сверьте стену повторно.'));
-   current=p;
- }catch(err){
-   const msg=(err instanceof Halt?err.message:'Операция остановлена.'+code(err))+
-    (pending?' Проверьте № '+pending+' на стене. Запрос мог выполниться. Повтор заблокирован.':'');
-   if(write)reset();
-   note(msg);show(msg);pending=0;
- }finally{busy=false;controls()}
-}
-function saveJournal123(e){
- if(!e.isTrusted)return;
- const data=['вк · 1.24 · № '+CLIENT,...logs,'Дополнительно сохранить · '+(savedSkip124||'нет'),'Состояние локального журнала'];
- try{for(const id of approved123.keys()){const v=state123(id);if(v)data.push('№ '+id+' · '+(v==='ok'?'подтверждено':v==='absent'?'подтверждено отсутствие после потери ответа':'нужна проверка'))}}
- catch{data.push('Хранилище недоступно.')}
- const a=document.createElement('a');a.download='VK-journal-124.txt';
- a.href=URL.createObjectURL(new Blob(['\ufeff'+data.join('\n')],{type:'text/plain;charset=utf-8'}));
- a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-}
-
 async function run(e){
- if(!e.isTrusted||busy)return;
- stopped=false;busy=true;reset();
+ if(!e.isTrusted||busy||el('run').disabled)return;
+ busy=true;stopped=false;reset();
+ el('skip').disabled=el('run').disabled=true;el('stop').disabled=false;
  try{
    const input=el('skip').value;
-   saveSkip124(input);
-   await validateIds();cases();
-   const except=excludes(window.LIST,input);
-   check(window.reviewedVK?.length===109,'Не загружены контрольные данные.');
+   check(readSkip124()===previous,'Прежние исключения изменились. Обновите страницу.');
+   const except=excludes(window.LIST,input),history=journal();
+   for(const id of excludes(window.LIST,previous||''))check(except.has(id),'Нельзя исключать ранее сохранённые номера из защиты.');
    show('Ожидаем разрешение вк на чтение стены…');
    const auth=await timed(bridge.send('VKWebAppGetAuthToken',{app_id:APP,scope:'wall'}),90000);
    guard();check(typeof auth?.access_token==='string'&&auth.access_token.trim()&&!auth.error&&!auth.error_data,'Доступ вк не подтверждён.');
-   const history=history124();
-   const scan=await audit120(session(auth.access_token),except,show,history);
-   const {rows,stats,counts,summary}=scan;
-   for(const r of rows){
-     if(!r.verified||r.decision!=='plan'||!approved123.has(r.id)||mediaArchive124.has(r.id))continue;
-     guard();
-     const a=scan.targets.get(r.id),b=scan.direct.get(r.id);
-     check(a?.id===r.id&&b?.id===r.id,'Нет пары ответов для проверки вложений № '+r.id+'.');
-     const feed=await mediaDescribe124(a),direct=await mediaDescribe124(b);
-     r.media124={feed:feed.keys,direct:direct.keys,hash:feed.hash};
-     check(feed.hash===direct.hash,'№ '+r.id+' · состав вложений в двух ответах различается. Удаление недоступно.');
-   }
-   guard();
-   guard();check(el('skip').value===input,'Список исключений изменился.');
+   const scan=await audit120(session(auth.access_token),except,show,history);guard();
+   check(journal().key===history.key&&readSkip124()===previous&&input===el('skip').value,'Изменились исключения или журнал. Повторите сверку.');
+   const {stats,summary,rows}=scan;
    const extra=[...except].filter(id=>!window.LIST.keep.includes(id));
-   result=['вк · 1.24 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,counts,extra,absentAfterRequest:[...history.snapshot].filter(([id,v])=>v==='absent'||history.restored.has(id)).map(([id])=>id)}),...rows.map(r=>JSON.stringify(r))].join('\n');
-   el('report').textContent=rows.filter(r=>!r.brief).sort((a,b)=>b.id-a.id).map(r=>[({plan:'Подтверждено',keep:'Сохранить',check:'Проверить',done:'Обработано'})[r.decision], '№ '+r.id,r.date?new Date(1000*r.date).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'',r.word,r.note].filter(Boolean).join(' · ')).join('\n');
-   el('details').hidden=false;show(summary);
-   try{await prepare123(scan,except,input,history)}catch(err){current=null;note('Удаление заблокировано. '+(err instanceof Halt?err.message:'Ошибка сверки с версией 1.22.'))}
- }catch(e){reset();show(e instanceof Halt?e.message:'Сверка не завершена. Проверьте доступ вк и повторите позже.')}
- finally{busy=false;controls()}
+   // Export a strict subset. No raw API objects, URLs from attachments or access keys.
+   const clean=rows.map(({id,date,period,word,decision,note,verified,absent,textHash,mediaHash,text})=>
+     ({id,date,period,word,decision,note,verified,absent,textHash,mediaHash,...(['plan','check'].includes(decision)?{text}:{})}));
+   result=['вк · 1.25 · 166540421 · '+new Date().toISOString(),summary,JSON.stringify({stats,extra}),...clean.map(r=>JSON.stringify(r))].join('\n');
+   value={rows:clean};el('details').hidden=false;el('filter').value='plan';draw();show(summary);
+ }catch(err){reset();show(err instanceof Halt?err.message:'Сверка не завершена. Проверьте соединение и доступ к вк.')}
+ finally{busy=false;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true;el('save').disabled=!result}
 }
-el('stop').onclick=()=>{stopped=true;show('Останавливаю операцию…')};
-el('skip').oninput=skipInput124;
+el('filter').onchange=draw;
+el('skip').oninput=()=>{reset();show('Нужна новая сверка.')};
+el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
 el('save').onclick=e=>{
  if(!e.isTrusted||busy||!result)return;
- const a=document.createElement('a');a.download='VK-124.txt';a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.download='VK-125.txt';
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+result],{type:'text/plain;charset=utf-8'}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
-if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
- show('Откройте приложение № '+APP+' внутри вк.');return;
+async function init(){
+ if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){
+   show('Откройте приложение № '+APP+' внутри вк.');return;
+ }
+ await timed(bridge.send('VKWebAppInit'),15000);
+ await validateIds();cases();
+ check(window.reviewedVK?.length===109&&approved123.size===316&&mediaArchive124.size===316,'Не все контрольные списки загружены.');
+ previous=readSkip124();el('skip').value=previous||'';
+ journal();el('run').onclick=run;el('run').disabled=false;
+ show('Можно начинать. Для проверки оставьте приложение открытым.');
 }
-bridge.send('VKWebAppInit').catch(()=>{});
-
-el('journal').onclick=saveJournal123;
-el('rights').onclick=e=>action123(e,false);
-el('erase').onclick=e=>action123(e,true);
-el('proof').oninput=el('agree').onchange=refreshControls;
-el('cancel').onclick=()=>{disarm();controls();note('Подтверждение отменено.')};
-el('run').onclick=run;reset();restoreSkip124();
+init().catch(err=>show(err instanceof Halt?err.message:'Не удалось подготовить сверку. Проверьте доступ к локальному журналу и обновите страницу.'));
 })();

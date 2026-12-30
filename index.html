@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сверка стены до 1 декабря</title>
+<title>Сверка стены до 1 ноября</title>
 <style>
 :root{color-scheme:light dark;--ink:#17243a;--bg:#fff;--light:#eff5fc;--muted:#52647c;--rule:#ccdaea;--accent:#1164c2}
 @media(prefers-color-scheme:dark){:root{--ink:#edf3ff;--bg:#191c22;--light:#222d3c;--muted:#b5c3d6;--rule:#3a4655;--accent:#2877d5}}
@@ -12,56 +12,30 @@ button,input{font:inherit;border:1px solid var(--rule);border-radius:9px;padding
 button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run{color:#fff;background:var(--accent);border-color:transparent}
 button:disabled{opacity:.52;cursor:default}#status,pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:550;margin:12px 0}
 small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{cursor:pointer;font-weight:600}pre{max-height:350px;overflow:auto;font:14px/1.5 system-ui}
-#agree{width:auto;margin-right:6px}#erase{background:#b91c32;color:#fff;border-color:transparent}#preview{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:18px}#progress{font-weight:600}#confirm{border-top:1px solid var(--rule);margin-top:16px}
+h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
 </style></head>
-<body><header>МногоПутешественники · № 166540421 · версия 1.24</header>
-<h1>Сверка стены по 30 ноября 2026 года</h1>
-<p>Проверяем все доступные записи до 1 декабря, 00:00 МСК. Для удаления потребуется отдельно подтвердить выбранные записи. Программа удаляет пост целиком. Отдельно фотографии из альбомов она не удаляет.</p>
-<section><label for="skip">Дополнительные номера для сохранения</label>
-<small>Номера сохраняются в этом браузере начиная с версии 1.24. При переходе со старой версии, смене браузера или очистке данных проверьте и при необходимости введите исключения заново.</small>
-<input id="skip" maxlength="20000" autocomplete="off" placeholder="Если есть, через запятую">
+<body>
+<header>МногоПутешественники · № 166540421 · 1.25</header>
+<h1>Проверка записей до 1 ноября 2026 года</h1>
+<p>Приложение только читает стену. Удаление постов и фотографий отключено.</p>
+<section><strong>До 1 января 2026</strong><p>Все посты, кроме защищённых. Ключевое слово не требуется.</p>
+<strong>С 1 января по 31 октября 2026</strong><p>Только записи со словами «анонс», «цена», «стоимость», «запись», «ссылка», «записаться» или «регистрация». Учитываются склонения, включая «по ссылке». Границы дат по Москве.</p>
+<details><summary>Что сохраняем в обоих периодах</summary>
+<p>Закрепы, репосты, рекламу, 3 870 защищённых номеров, 18 отдельных исключений, посты других авторов и ранее обработанные записи. Сохраняем бесплатные и благотворительные мероприятия со словом, содержащим «запис».</p>
+<p>Прежние слова и фразы «посетили», «благодарим», «побывали», «поделиться», «Фото:», «Многопутешественников», «Многопутешественники», «познакомились». Дополнительно «поблагодарили», «поиграем», «фотоальбом» и «фотомарафон» с падежными формами.</p>
+<p>Все хештеги на МП, #ЦифровойКодЛета и #ПалитраМногопутешественника. Если есть #ОтзывыМП и «цена» без других исключений, запись проверяем отдельно.</p></details></section>
+<label for="skip">Дополнительно сохранить по номерам</label>
+<input id="skip" maxlength="20000" autocomplete="off" placeholder="Через запятую">
+<small>Проверьте номера из прежней версии. Новые номера действуют только для текущей сверки.</small>
 <button id="run" disabled>Сверить без удаления</button><button id="stop" disabled>Стоп</button>
-<p role="status" id="status">Оставьте приложение открытым. После повторного чтения стены приложение сверит спорные номера по одному.</p>
+<p role="status" id="status">Подготовка сверки…</p>
 <button id="save" disabled>Сохранить отчёт TXT</button>
-<small>В файле будут решения, тексты постов, номера и контрольные суммы вложений без архивного эталона и различия в полях вложений, включая фрагменты описаний. Файл остаётся на устройстве до передачи. Сохраняйте его только для проверки.</small></section>
-<details id="details" hidden><summary>Посмотреть решения по записям</summary><pre id="report"></pre></details>
-<section id="mediaBlock124" hidden>
-<h2>Сверка вложений</h2>
-<p id="mediaCount124"></p>
-<p>В прежних отчётах для этих записей сохранено только количество вложений. Подмену до сегодняшней проверки исключить нельзя. Откройте и проверьте публикации по ссылкам. Если есть сомнения, укажите номера записей для сохранения и повторите сверку.</p>
-<details><summary>Посмотреть записи и состав вложений</summary>
-<ol id="mediaList124" style="max-height:22rem;overflow:auto;overflow-wrap:anywhere"></ol>
-</details>
-<label><input type="checkbox" id="mediaAgree124" style="width:auto" autocomplete="off"> Я проверил указанные публикации и согласен считать их текущие вложения исходными для дальнейших сверок.</label>
-<p><button id="mediaSave124" type="button">Сохранить состав в этом браузере</button></p>
-<small>На проверку есть два часа. Сохраняются номера публикаций и контрольные суммы. После сохранения снова нажмите «Сверить без удаления». Удаление подтверждается отдельно.</small>
-<p role="status" id="mediaStatus124"></p>
-</section>
-
-<section aria-label="Управление удалением">
-<strong>Удаление по списку версии 1.22</strong>
-<p>Сначала сверьте стену и просмотрите отчёт. После проверки прав можно подтвердить одну запись. Для остальных потребуется отдельное подтверждение.</p>
-<button id="rights" disabled>Проверить права без удаления</button>
-<button id="journal" disabled>Сохранить журнал TXT</button>
-<p id="progress" role="status"></p>
-<div id="confirm" hidden>
-<h2 id="title"></h2>
-<p id="preview"></p>
-<details><summary>Номера к удалению</summary><pre id="numbers"></pre></details>
-<p>Запись удаляется вместе с комментариями. Восстановление не гарантировано. Сохраните нужные материалы заранее.</p>
-<label for="proof" id="prompt"></label>
-<input id="proof" inputmode="numeric" autocomplete="off" maxlength="12">
-<label><input type="checkbox" id="agree" autocomplete="off"> Я сверил список и подтверждаю удаление указанных записей</label>
-<p><button id="erase" disabled>Удалить</button><button id="cancel">Отмена</button></p>
-</div>
-<small>Оставьте приложение открытым. «Стоп» прекращает дальнейшие запросы. Уже отправленный запрос отменить нельзя. Журнал хранится в этом браузере. Если вк не ответил на запрос, заново сверьте стену. Для пропавшей записи программа проверит отсутствие в ленте и дважды по номеру. Если результат неясен, очередь остановится. Запрос не повторяется.</small>
-</section>
-
-<details><summary>Правила отбора</summary>
-<p>«Анонс», «цена», «стоимость», «запись», «ссылка», «записаться» и согласованные склонения. Слова проверяются целиком.</p>
-<p>Сохраняются закрепы, репосты, реклама, защищённые номера, 18 личных исключений, прежние слова и хештеги для сохранения, бесплатные и благотворительные записи по прежнему правилу. Ранее обработанный № 162273 повторно в список не входит.</p>
-<p>В отзыве с точным словом «цена» тег #ОтзывыМП сам по себе не защищает запись. Если действуют другие текстовые исключения, покажем запись отдельно. Защита по номеру остаётся в силе.</p>
-<p>Проверяем полные адреса ссылок, текст, даты и вложения. Десять ранее спорных записей, если они остаются в отборе, проверяем ещё дважды по одной. При пропуске возможна третья попытка. Изменённые записи остаются на проверке. Для № 135235 отдельно проверяем исходный адрес формы, описание и номер ролика. Для семи спорных записей дополнительно сверяем адрес карточки или данные ролика с сохранённой копией. Отдельно показываем число кандидатов и число подтверждённых записей. Защищённые номера не переходят в спорные из-за различий в ответах вк. Прежние 209 записей дополнительно сверяем с сохранёнными копиями.</p></details>
+<small>Отчёт содержит тексты отобранных и спорных записей. Сохраняйте его только для проверки.</small>
+<section id="details" hidden><label for="filter">Показать </label><select id="filter">
+<option value="plan">Предварительный список</option><option value="check">Нужна проверка</option>
+<option value="keep">Защищённые</option><option value="archive">Отбор до 2026 года</option>
+<option value="words">Отбор за январь по октябрь</option></select>
+<pre id="report"></pre></section>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js"></script><script src="reviewed.js?v=15"></script>
-<script src="wall-pilot.js?v=124"></script></body></html>
+<script src="list.js?v=125"></script><script src="reviewed.js?v=125"></script>
+<script src="wall-pilot.js?v=125"></script></body></html>
