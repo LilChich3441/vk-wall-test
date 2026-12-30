@@ -15,9 +15,9 @@ small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{curso
 h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
 </style></head>
 <body>
-<header>МногоПутешественники · № 166540421 · 1.28</header>
+<header>МногоПутешественники · № 166540421 · 1.29</header>
 <h1>Проверка записей до 1 ноября 2026 года</h1>
-<p>Приложение только читает стену. Удаление постов и фотографий отключено.</p>
+<p>Сверка не меняет стену. Удаление доступно только после сверки и ручного подтверждения внизу страницы.</p>
 <section><h2>Контрольный список · 2 898 записей</h2><p>Проверяем все номера, даты, тексты, права и вложения. Дополнительно защищены 80 записей. Все прежние исключения действуют. Список не пополняется автоматически.</p><p>Из 105 рассмотренных записей 25 остаются в списке. В пяти записях проверяются чужие фотографии или кнопка. Оригиналы фотографий не затрагиваются.</p></section>
 <section aria-labelledby="accessTitle">
 <h2 id="accessTitle" style="margin:0">Права текущего аккаунта</h2>
@@ -48,6 +48,27 @@ h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(
 <option value="keep">Защищённые</option><option value="archive">Отбор до 2026 года</option>
 <option value="words">Отбор за январь по октябрь</option></select>
 <pre id="report"></pre></section>
+<section aria-labelledby="operation129">
+<h2 id="operation129">Удаление со стены · № 166540421</h2>
+<p>Сначала выполните полную сверку. Первая запись удаляется отдельно. Для остальных потребуется новое подтверждение. Кнопки сверки и проверки прав ничего не удаляют.</p>
+<p id="progress" role="status" style="white-space:pre-wrap"></p>
+<button id="prepare" disabled>Показать к подтверждению</button>
+<button id="journal" disabled>Сохранить журнал TXT</button>
+<div id="confirm" hidden>
+<h2 id="title"></h2>
+<p id="preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+<a id="firstLink" target="_blank" rel="noopener noreferrer">Открыть первую запись</a>
+<details><summary>Все номера этого запуска</summary><pre id="numbers"></pre></details>
+<p>Вместе с записями исчезнут комментарии и реакции. Восстановление не гарантировано. Сохраните нужные материалы заранее. Фотографии из альбомов отдельно не удаляются.</p>
+<label for="proof" id="prompt"></label>
+<input id="proof" autocomplete="off" maxlength="24">
+<label><input type="checkbox" id="agree" style="width:auto" autocomplete="off"> Я сверил номера и подтверждаю удаление указанных записей</label>
+<p><button id="erase" disabled style="background:#b62234;color:white">Удалить</button><button id="cancel">Отмена</button></p>
+</div>
+<button id="halt129" disabled>Стоп</button>
+<small>Оставьте приложение открытым. Записи обрабатываются по одной. «Стоп» отменяет следующие запросы. Уже отправленный запрос отменить нельзя. После остановки сохраните журнал и запустите полную сверку в этом же браузере. Автоматического продолжения нет.</small>
+</section>
+
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js?v=128"></script><script src="reviewed.js?v=128"></script>
-<script src="wall-pilot.js?v=128"></script></body></html>
+<script src="list.js?v=129"></script><script src="reviewed.js?v=129"></script>
+<script src="wall-pilot.js?v=129"></script></body></html>
