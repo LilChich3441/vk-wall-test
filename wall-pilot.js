@@ -360,6 +360,7 @@ const YEAR=Date.parse('2026-01-01T00:00:00+03:00')/1000;
 const reg=/(?:^|[^\p{L}\p{M}\p{N}_])(регистрац(?:ия|ии|ию|ией|иею|ий|иям|иями|иях))(?![\p{L}\p{M}\p{N}_])/iu;
 const additional=/(?:^|[^\p{L}\p{M}\p{N}_])(фотоальбом(?:а|у|е|ом|ы|ов|ам|ами|ах)?|поблагодарили|поиграем|фотомарафон(?:а|у|е|ом|ы|ов|ам|ами|ах)?)(?![\p{L}\p{M}\p{N}_])/iu;
 const wordOf=s=>(hits.exec(s)||inflections.exec(s)||reg.exec(s))?.[1]?.toLowerCase()||'';
+const protected1262=new Set([133820,106421,118968,108001,119272,112569]);
 function classify(p,except){
  const s=normalize(typeof p.text==='string'?p.text:'');
  const word=wordOf(s),stripped=s.replace(reviewTag,' '),tagged=stripped!==s;
@@ -373,6 +374,7 @@ function classify(p,except){
  if(p.is_deleted)return keep('Недоступная запись');
  if(!positive(p.date)||typeof p.text!=='string')return ask('Неполная дата или текст');
  if(p.date>=CUT)return keep('С 1 ноября 2026 года');
+ if(protected1262.has(p.id))return keep('Сохранить по отдельному решению от 30 декабря');
  if(permanent.includes(p.id))return keep(byId.get(p.id).label);
  if(except.has(p.id))return keep('Защищённый номер');
  if(nineIds.includes(p.id))return ask('Ранее отсутствовавший номер появился снова');
@@ -984,6 +986,95 @@ async function startFollow1261(e){
  }
 }
 
+// Read-only diagnostics. Offset hints select pages, never identify a post.
+const hints1262=[[128264,5885],[128037,5926],[127552,6021],[127483,6035],[127255,6092],[127208,6103],[127128,6117],[127037,6137],[126866,6171],[126343,6256],[123460,6765],[118570,7605],[116314,7892],[115005,8116],[114385,8217],[113999,8286]];
+async function detailDigest(value){
+ const bytes=new TextEncoder().encode(String(value));
+ return Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function inspect1262(p,id,except){
+ if(!p)return {state:'missing'};
+ check(p.owner_id===-CLIENT&&p.id===id,'Не совпадает стена или номер записи.');
+ if(p.is_deleted)return {state:'deleted'};
+ const flags=new Map();recordFlags(flags,[p]);
+ const base={state:'present',flag:postFlag(flags,id)};
+ if(!positive(p.date)||typeof p.text!=='string'||!Array.isArray(p.attachments??[]))return {...base,state:'incomplete'};
+ const rule=classify(p,except),media=[];
+ for(const a of p.attachments??[]){
+   const type=a?.type,known=typeof type==='string'&&/^[a-z_]{1,32}$/.test(type)&&Object.hasOwn(a,type);
+   const item=known?a[type]:null;
+   const point={type:known?type:'unknown',valid:!!captureAttachment(a).info};
+   if(['link','donut_link'].includes(type)){
+     point.url=typeof item?.url==='string'&&item.url.trim()?await detailDigest(item.url):null;
+     point.title=typeof item?.title==='string'?await detailDigest(item.title):null;
+   }else{
+     point.owner=signedId(item?.owner_id)?item.owner_id:null;
+     point.id=positive(item?.id)?item.id:null;
+   }
+   media.push(point);
+ }
+ return {...base,date:p.date,text:await detailDigest(p.text),media,rule:rule.decision,note:rule.note};
+}
+async function probe1262(call,except,notify){
+ const ids=hints1262.map(([id])=>id);
+ const first=await readAccess(call);
+ const feed=new Map(),reads=new Map(ids.map(id=>[id,[]]));
+ let pages=0,steps=0;
+ for(const [id,index] of hints1262){
+   if(feed.has(id))continue;
+   const page=await call('wall.get',{owner_id:-CLIENT,count:100,offset:index-45,filter:'owner'});
+   check(Array.isArray(page?.items)&&page.items.length<=100,'Ошибка чтения страницы стены.');
+   const seen=new Set();
+   for(const p of page.items){
+     check(positive(p?.id)&&p.owner_id===-CLIENT&&!seen.has(p.id),'Не совпадает стена или повтор номера.');seen.add(p.id);
+     if(reads.has(p.id)&&!feed.has(p.id))feed.set(p.id,p);
+   }
+   notify('Проверяем ленту · страниц '+(++pages)+'.');
+ }
+ for(const order of [ids,ids.slice().reverse(),ids]){
+   for(const id of order){
+     const results=reads.get(id);
+     if(results.length===2&&results.every(r=>r.state==='present'&&r.flag==='yes')&&JSON.stringify(results[0])===JSON.stringify(results[1]))continue;
+     const obj=items(await call('wall.getById',{posts:'-'+CLIENT+'_'+id}));
+     check(Array.isArray(obj)&&obj.length<=1&&(!obj.length||obj[0]?.id===id),'Некорректный ответ по номеру.');
+     results.push(await inspect1262(obj[0],id,except));
+     notify('Проверяем по одной записи · запросов '+(++steps)+'.');
+   }
+ }
+ const access=combineAccess(first,await readAccess(call));
+ const rows=[];
+ for(const id of ids){
+   const f=await inspect1262(feed.get(id),id,except),direct=reads.get(id),all=[f,...direct];
+   const ok=direct.filter(p=>p.state==='present');
+   const stable=ok.length>=2&&direct.at(-1).state==='present'&&ok.every(p=>JSON.stringify(p)===JSON.stringify(ok[0]))&&direct.every(p=>['present','missing'].includes(p.state));
+   const negative=all.some(p=>p.flag==='no'),positiveFlag=all.some(p=>p.flag==='yes');
+   const permission=negative?(positiveFlag?'conflict':'no'):
+     stable&&ok.every(p=>p.flag==='yes')&&f.state==='present'&&['yes','unknown'].includes(f.flag)?'yes':'unknown';
+   rows.push({id,feed:f,direct,stable,permission});
+ }
+ return {rights:accessSummary(access,rows),rows};
+}
+let detailResult='';
+async function start1262(e){
+ if(!e.isTrusted||busy||!journalReady||el('detailRun').disabled)return;
+ busy=true;stopped=false;detailResult='';
+ const notice=s=>{el('detailInfo').textContent=s};
+ const controls=['detailRun','followFile','skip','run','rights'].map(el);
+ controls.forEach(x=>x.disabled=true);el('detailSave').disabled=true;el('detailStop').hidden=false;
+ try{
+   notice('Ожидаем разрешение вк…');
+   const input=el('skip').value;
+   const except=excludes(window.LIST,input+' '+(previous||''));
+   check(readSkip124()===previous,'Обновите список дополнительных исключений.');
+   const call=session(await accessToken(),new Map());
+   const {rights,rows}=await probe1262(call,except,notice);
+   guard();check(el('skip').value===input&&readSkip124()===previous,'Изменены дополнительные исключения.');
+   detailResult=['вк · 1.26.2 · 166540421 · '+new Date().toISOString(),JSON.stringify({rights}),...rows.map(r=>JSON.stringify(r))].join('\n');
+   notice('Проверено 16 записей. Сохраните отчёт для сравнения вложений и текстов.\n'+describeAccess(rights));el('detailSave').disabled=false;
+ }catch(error){notice(error instanceof Halt?error.message:'Не удалось завершить сверку.')}
+ finally{busy=false;controls.forEach(x=>x.disabled=false);el('detailStop').hidden=true}
+}
+
 const sampleIds=[163441,162250,148479,134239,104104];
 function groupRole(data){
  const arr=Array.isArray(data)?data:data?.groups;
@@ -1565,6 +1656,9 @@ async function init(){
  el('rights').onclick=quickRights;el('rights').disabled=false;
  previous=readSkip124();el('skip').value=previous||'';
  journal();journalReady=true;
+ el('detailRun').disabled=false;el('detailRun').onclick=start1262;
+ el('detailStop').onclick=()=>{stopped=true;el('detailInfo').textContent='Останавливаю сверку…'};
+ el('detailSave').onclick=e=>{if(e.isTrusted&&!busy&&detailResult)downloadText('VK-126-2-16.txt',detailResult)};
  el('followFile').disabled=false;el('followFile').onchange=startFollow1261;
  el('followStop').onclick=()=>{stopped=true;el('followInfo').textContent='Останавливаю сверку…'};
  el('followSave').onclick=e=>{if(e.isTrusted&&!busy&&followResult)downloadText('VK-126-1-extra.txt',followResult)};el('run').onclick=run;el('run').disabled=false;
