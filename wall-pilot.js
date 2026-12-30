@@ -1290,7 +1290,29 @@ async function exact133(p,b,c,k){
  if(feed!==control[1]||direct!==control[2]||await fingerprint(c)!==direct)return null;
  if(!control[0]){
   const a=key1261(p),one=key1261(b),two=key1261(c);
-  if(!a||!one||one!==two)return null;
+  // The previously verified 114385 feed has four photos and a URL. Direct
+// reads return the same four photos and an action button instead of a link.
+// The old digest records a null generic direct descriptor for that one shape.
+   const sameButton1331=q=>q.attachments?.length===5&&q.attachments[4]?.type==='action_button'&&plain(q.attachments[4].action_button);
+   if(!a||one!==two)return null;
+   if(!one){
+    if(p.id!==114385||!sameButton1331(b)||!sameButton1331(c)||p.attachments?.length!==5||p.attachments[4]?.type!=='link')return null;
+    const [, ,binding,url]=refs127.get(k);
+    if(!binding||!url||await detailDigest(p.attachments[4].link.url)!==url)return null;
+    for(const q of [p,b,c]){
+     const images=q.attachments.slice(0,4).map(captureAttachment);
+     if(images.some(t=>t.type!=='photo'||!t.info||!signedId(t.owner)||!positive(t.id)))return null;
+     if(await digest120([p.id,images.map(t=>[t.type,t.owner,t.id])])!==binding)return null;
+    }
+    for(const q of [b,c]){
+     const action=q.attachments[4].action_button;
+     for(const link of [action.url,action.link,action.action?.url,action.action?.link]){
+      if(link!=null&&(typeof link!=='string'||await detailDigest(link)!==url))return null;
+     }
+    }
+   }
+
+
   const stamp=await digest120([p.id,a,one]);
   return stamp===control[3]?[feed,direct,stamp]:null;
  }
@@ -1434,6 +1456,84 @@ async function run132(e){
  }catch(err){reset132();show(err instanceof Halt?err.message:'Не удалось завершить сверку. Повторите позже.')}
  finally{busy=false;el('run').disabled=el('skip').disabled=false;el('stop').disabled=true}
 }
+let pairReport=null;
+const pairIds=[114385,104714];
+async function pairScan(call,manual,history,tell){
+ const first=await readAccess(call);
+ const find=async(id,start)=>{
+  let offset=start;
+  for(let n=0;n<10;n++){
+   const page=await call('wall.get',{owner_id:-CLIENT,count:100,offset,filter:'owner'});
+   check(positive(page?.count)&&Array.isArray(page.items)&&page.items.length&&page.items.length<=100&&page.items.every(t=>t.owner_id===-CLIENT&&positive(t.id)),'Неполная страница стены.');
+   const found=page.items.filter(t=>t.id===id);
+   if(found.length===1)return {post:found[0],total:page.count,offset};
+   if(found.length||page.items.at(-1).id<id&&page.items[0].id>id)break;
+   offset+=page.items.at(-1).id>id?100:-100;
+   if(offset<0||offset>=page.count)break;
+  }
+  throw new Halt('Нет записи № '+id+' на ожидаемом участке стены.');
+ };
+ const rows=[];let total;
+ for(const id of pairIds){
+  const k=await lookup129(id);
+  check(plan133.has(k)&&!extra132.has(k)&&!hold133.has(id)&&!entry129(k)&&!history.blocked.has(id)&&!manual.has(id)&&!window.LIST.keep.includes(id),'Номер защищён или есть запись в журнале.');
+  tell('Сверяю № '+id+' с лентой и двумя отдельными ответами.');
+  const feed=await find(id,id===114385?8035:9437);
+  total??=feed.total;
+  const p=feed.post;
+  const row={id,date:p.date,source:'5088',permission:'unknown',word:wordOf(normalize(p.text||''))};
+  const item={p,k,row};
+  const matches=[];
+  let reads=0;
+  while(reads<4&&matches.length<2){
+   reads++;guard();
+   const posts=await direct120(call,[id],()=>{},'',1);
+   const one=posts.get(id);
+   if(one&&!one.is_deleted)matches.push(one);
+   else await new Promise(resolve=>setTimeout(resolve,1300));
+  }
+  const [b,c]=matches;
+  const verdict=await assess133(call,item,b,c,manual,history);
+  const feed2=await find(id,feed.offset);
+  const again=await assess133(call,{...item,p:feed2.post},b,c,manual,history);
+  check(feed2.total===total&&feed.total===total&&!entry129(k),'Состав стены или журнал изменился.');
+  if(verdict.decision==='plan'&&(again.decision!=='plan'||JSON.stringify(again.fingerprints)!==JSON.stringify(verdict.fingerprints))){
+    verdict.decision='check';verdict.note='Стена изменилась при повторном чтении.';
+  }
+  rows.push({...verdict,reads,received:matches.length,flags:[p,b,c,feed2.post].map(q=>q?.can_delete??null),
+    types:[p,b,c,feed2.post].map(q=>q?.attachments?.map(a=>a.type)||[]),
+    keys:await Promise.all([p,b,c,feed2.post].map(async q=>q?[await fingerprint(q),await digest120(key1261(q))]:null))});
+ }
+ const rights=accessSummary(combineAccess(first,await readAccess(call)),rows);
+ if(rights.wall!=='yes'||!['admin','editor'].includes(rights.role))for(const r of rows){r.decision='check';r.note='Не подтверждены права аккаунта'}
+ return {rows,meta:{version:'1.33.1',group:CLIENT,total,at:new Date().toISOString(),rights}};
+}
+async function startPair(e){
+ if(!e.isTrusted||busy||el('pair').disabled)return;
+ busy=true;stopped=false;pairReport=null;reset132();
+ el('pair').disabled=el('pairSave').disabled=el('run').disabled=el('skip').disabled=true;
+ el('pairStop').disabled=false;
+ const tell=s=>{el('pairStatus').textContent=s};
+ try{
+  const prior=journal(),input=el('skip').value,saved=readSkip124();
+  const manual=excludes(window.LIST,input+' '+(saved||''));
+  tell('Ожидаем разрешение вк…');
+  const call=session(await accessToken(),new Map());
+  const data=await pairScan(call,manual,prior,tell);guard();
+  check(input===el('skip').value&&saved===readSkip124()&&prior.key===journal().key,'Изменились исключения или журнал.');
+  pairReport=['вк · 1.33.1 · 2 · 166540421',JSON.stringify(data.meta),...data.rows.map(r=>JSON.stringify(r))].join('\n');
+  tell('Прошли проверку '+data.rows.filter(r=>r.decision==='plan').length+' из 2. Сохраните отчёт.');
+  el('pairSave').disabled=false;
+ }catch(error){tell(error instanceof Halt?error.message:'Не удалось собрать отчёт.')}
+ finally{busy=false;el('pair').disabled=el('run').disabled=el('skip').disabled=false;el('pairStop').disabled=true}
+}
+function bindPair(){
+ el('pair').onclick=startPair;el('pair').disabled=false;
+ el('pairStop').onclick=()=>{stopped=true};
+ el('pairSave').onclick=e=>{if(e.isTrusted&&!busy&&pairReport)downloadText('VK-133-2.txt',pairReport)};
+}
+
+
 async function init132(){
  if(!bridge?.send||window===window.parent||new URLSearchParams(location.search).get('vk_app_id')!==String(APP)){show('Откройте приложение № '+APP+' внутри вк.');return}
  await timed(bridge.send('VKWebAppInit'),15000);
@@ -1442,7 +1542,7 @@ async function init132(){
  check(plan133.size===5206&&hold133.size===9&&await digest120([[...plan133],[...hold133]])===checksum133,'Неверный список номеров.');
  const held=await Promise.all([...hold133].map(lookup129));
  check(held.every(k=>!plan133.has(k))&&[...plan133].every(([k,r])=>(refs127.has(k)||extra132.has(k))&&!blocked132.has(k)&&!excluded128.has(k)&&r.length===4)&&[...plan133.values()].filter(r=>r[0]===1).length===118,'Списки пересекаются.');
- el('run').onclick=run132;
+ bindPair();el('run').onclick=run132;
  el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
  el('save').onclick=e=>{if(e.isTrusted&&!busy&&snapshot)downloadText('VK-133.txt',['вк · 1.33 · 166540421',JSON.stringify(snapshot.meta),...snapshot.rows.map(r=>JSON.stringify(r))].join('\n'))};
  el('filter').onchange=draw132;
