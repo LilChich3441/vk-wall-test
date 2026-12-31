@@ -379,10 +379,143 @@ function bind139(){
  message139('Можно начинать. Проверка не меняет стену.');
 }
 
+const sig140='631cf400cecd0180966ea58a1b12c7ac88ad531ad9e41e851f83c507c2d88210';
+const key140='vk140:'+CLIENT+':'+hash139;
+let plan140=null,saved140='',revision140=0;
+const note140=s=>el('note140').textContent=s;
+function arm140(){
+ el('go140').disabled=busy||!plan140||el('confirm140').value!=='155';
+}
+async function load140(e){
+ if(!e.isTrusted||busy)return;
+ const rev=++revision140;
+ plan140=null;el('confirm140').value='';arm140();
+ try{
+  const file=el('file140').files[0];
+  check(file&&file.size<2000000,'Выберите VK-139-2.txt.');
+  const bytes=await file.arrayBuffer();
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  check(sha===sig140,'Не совпадает файл. Нужен исходный VK-139-2.txt.');
+  await validate139();
+  const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  check(d.version==='1.39.2'&&d.hash===hash139&&d.group===CLIENT&&d.pinOK&&d.accessOK&&d.access.role==='admin'&&
+   d.rows.length===155&&d.rows.every((r,i)=>r.status==='match'&&r.permissions==='yes'&&r.id===ref139[i][0]&&r.date===ref139[i][1]&&r.date<end139&&!d.live.links.includes(r.id)),'Список не подтверждён.');
+  if(rev!==revision140)return;
+  plan140=d;
+  note140('Отчёт совпал. Введите 155 и нажмите красную кнопку. При продолжении уже отправленные номера пропускаются.');
+  arm140();
+ }catch(err){if(rev===revision140)note140(err instanceof Halt?err.message:'Не удалось проверить файл.')}
+}
+function ledger140(){
+ const s=localStorage.getItem(key140);
+ const log=s===null?[]:JSON.parse(s);
+ check(Array.isArray(log)&&log.every(v=>v&&ref139.some(([id])=>v.id===id)&&typeof v.state==='string')&&new Set(log.map(v=>v.id)).size===log.length,'Проверьте журнал.');
+ return log;
+}
+function persist140(log){
+ const s=JSON.stringify(log);
+ localStorage.setItem(key140,s);
+ check(localStorage.getItem(key140)===s,'Не удалось сохранить журнал.');
+}
+async function pin140(call,plan){
+ const head=await call('wall.get',{owner_id:-CLIENT,count:100,offset:0,filter:'owner'});
+ check(positive(head.count)&&Array.isArray(head.items)&&head.items.length===Math.min(head.count,100)&&head.items.every(p=>p?.owner_id===-CLIENT&&positive(p.id)),'Не удалось прочитать начало стены.');
+ const pin=pin370(head.items.filter(p=>p.is_pinned));
+ check(pin.pins.length===1&&pin.pins[0]===166777&&!pin.indirect.length&&JSON.stringify(pin)===JSON.stringify(plan.live),'Закреп изменился. Остановка.');
+ return pin;
+}
+async function single140(call,id){
+ const res=await call('wall.getById',{posts:'-'+CLIENT+'_'+id}),ps=items(res);
+ check(Array.isArray(ps)&&ps.length<=1&&(res.count==null||res.count===ps.length)&&(!ps.length||ps[0]?.id===id&&ps[0].owner_id===-CLIENT),'Не совпадает ответ по номеру.');
+ return ps[0];
+}
+async function same140(p,r,i,pin){
+ const [id,date,,media]=ref139[i],base=r.checks[1];
+ if(!p||id!==r.id||p.id!==id||p.date!==date||date>=end139||pin.links.includes(id)||p.is_pinned||p.signer_id&&p.signer_id!==0)return false;
+ const q=sample139(p);
+ return q.valid&&q.rights==='yes'&&q.edited===base.edited&&q.comments===base.comments&&
+ await sha139([id,date,q.text])===base.raw&&await sha139([id,q.media])===media&&await sha139(q.urls)===base.urls;
+}
+async function work140(d,log,skips,final){
+ const token=await accessToken(),call=session(token,new Map()),access=await readAccess(call);
+ check(access.role==='admin'&&access.wall==='yes'&&!access.errors.length,'Нет подтверждения прав администратора.');
+ let fails=0;
+ for(const [i,r] of d.rows.entries()){
+  guard();
+  const id=r.id;
+  if(log.some(v=>v.id===id))continue;
+  note140('№ '+id+' · '+(i+1)+' из 155. Подтверждено вк '+log.filter(v=>v.ok).length+'. Пропущено '+skips.length+'.');
+  const pin=await pin140(call,d);
+  let p;
+  try{p=await single140(call,id)}catch(e){if(!e.denied210)throw e;skips.push({id,why:'210'});continue}
+  if(!await same140(p,r,i,pin)){skips.push({id,why:'нет записи или есть изменения'});continue}
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,next-Date.now())));
+  guard();
+  check(d===plan140&&id===ref139[i][0]&&CLIENT===166540421&&p.date<end139&&!pin.links.includes(id)&&JSON.stringify(ledger140())===JSON.stringify(log),'Изменился список или журнал.');
+  const entry={id,state:'pending',at:new Date().toISOString(),ok:false};
+  log.push(entry);persist140(log);
+  next=Date.now()+650;
+  let reply;
+  try{reply=await timed(bridge.send('VKWebAppCallAPIMethod',{method:'wall.delete',params:{owner_id:-CLIENT,post_id:id,access_token:token,v:'5.199'}}),25000)}
+  catch(e){reply={error:e?.error_data?.error_reason||e?.error||e}}
+  entry.ok=reply?.response===1&&!reply.error&&!reply.error_data;
+  entry.state=entry.ok?'accepted':code(reply)===' Код вк 210.'?'210':'unknown';
+  persist140(log);
+  if(entry.state==='210')continue;
+  if(!entry.ok&&code(reply))throw new Halt('Остановка.'+code(reply)+' Повтор не отправлен.');
+  guard();
+  try{
+   const after=await single140(call,id);
+   entry.state=(!after||enabled(after.is_deleted))?(entry.ok?'confirmed':'absent'):'visible';
+  }catch(e){if(!e.denied210)throw e;entry.state='unverified'}
+  persist140(log);
+  fails=entry.state==='confirmed'?0:fails+1;
+  check(fails<3,'Три результата подряд не подтверждены. Проверьте журнал.');
+ }
+ guard();note140('Проверяю остаток по всей ленте…');
+ const feed=await walk139(call,new Set(d.rows.map(r=>r.id)));
+ await pin140(call,d);
+ final.scanned=feed.scanned;final.present=[...feed.rows.keys()];
+}
+async function launch140(e){
+ if(!e.isTrusted||busy||!plan140||el('confirm140').value!=='155')return;
+ busy=true;stopped=false;revision140++;
+ const d=plan140,skips=[],final={};let log=null,outcome='Проверка завершена.';
+ el('confirm140').value='';
+ for(const name of ['file140','confirm140','go140','ann139','run','log140'])el(name).disabled=true;
+ el('halt140').disabled=false;
+ try{
+  check(navigator.locks?.request,'Браузер не поддерживает блокировку вкладок.');
+  await navigator.locks.request('vk-wall-'+CLIENT,{ifAvailable:true},async lock=>{
+   check(lock,'В другой вкладке уже идёт операция.');
+   log=ledger140();persist140(log);await validate139();guard();
+   await work140(d,log,skips,final);
+  });
+ }catch(err){outcome=err instanceof Halt?err.message:'Остановлено. Проверьте журнал перед продолжением.'}
+ finally{
+  busy=false;el('halt140').disabled=true;
+  for(const name of ['file140','confirm140','ann139','run'])el(name).disabled=false;
+  arm140();
+  if(log){
+   const confirmed=log.filter(t=>t.state==='confirmed'&&!final.present?.includes(t.id)).length;
+   saved140=JSON.stringify({version:'1.40',group:CLIENT,hash:hash139,at:new Date().toISOString(),outcome,confirmed,log,skips,final});
+   el('log140').disabled=false;
+   note140(outcome+' Подтверждено '+confirmed+' из 155. Без подтверждения '+(155-confirmed)+'.'+(final.present?' В ленте осталось из списка '+final.present.length+'.':''));
+   downloadText('VK-140-log.txt',saved140);
+  }else note140(outcome);
+ }
+}
+function bind140(){
+ el('file140').onchange=load140;el('confirm140').oninput=arm140;
+ el('go140').onclick=launch140;
+ el('halt140').onclick=()=>{stopped=true;note140('Останавливаю. Уже отправленный запрос может выполниться.')};
+ el('log140').onclick=e=>{if(e.isTrusted&&!busy&&saved140)downloadText('VK-140-log.txt',saved140)};
+}
+
 async function init(){
  check(bridge?.send&&window!==window.parent&&new URLSearchParams(location.search).get('vk_app_id')===String(APP),'Откройте приложение внутри вк.');
  await timed(bridge.send('VKWebAppInit'),15000);
- bind139();el('run').onclick=run;el('run').disabled=false;
+ bind140();bind139();el('run').onclick=run;el('run').disabled=false;
  el('stop').onclick=()=>{stopped=true;show('Останавливаю сверку…')};
  el('save').onclick=e=>{if(e.isTrusted&&!busy&&saved)downloadText('VK-138.txt',saved)};
  show('Готово к проверке без удаления.');
