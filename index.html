@@ -15,46 +15,12 @@ small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{curso
 h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
 </style></head>
 <body>
-<header>МногоПутешественники · № 166540421 · 1.37</header>
-<h1>Общая очередь · 5 503 записи</h1>
-<p>5 123 основных записи, 364 дополнительные и 16 анонсов. Шесть согласованных исключений, ранее удалённые номера и № 154327 в очередь не входят.</p>
-<section><h2>Проверка без изменений</h2>
-<p>Сверяем закреп, ссылки, права, тексты, вложения и журнал. Новые публикации не добавляются. При расхождениях запись откладывается.</p>
-<button id="run" disabled>Сверить 5 503 без удаления</button><button id="stop" disabled>Стоп</button>
-<p id="status" role="status">Загрузка приложения…</p>
-<button id="save" disabled>Сохранить отчёт TXT</button>
-<p id="download135" role="status">После сверки скачается VK-137.txt.</p></section>
-<section id="results" hidden><h2>Проверенные номера</h2>
-<select id="filter" aria-label="Решение"><option value="ready">Готовы к подтверждению</option><option value="base">Основные</option><option value="more">Дополнительные</option><option value="ann">Анонсы</option><option value="check">Отложены</option><option value="keep">Защищены</option><option value="denied">Отказ вк 210</option><option value="uncertain">Нет подтверждения</option><option value="done">Подтверждены ранее</option><option value="all">Все 5 503</option></select>
-<pre id="preview"></pre></section>
-<details><summary>Даты и исключения</summary>
-<p>До 1 января 2026 года проверяем все записи. С января по октябрь 2026 года включительно ищем слова «анонс», «цена», «стоимость», «запись», «ссылка», «записаться» и «регистрация» с согласованными формами. С 1 ноября 2026 года всё сохраняем. Даты по Москве.</p>
-<p>Закрепы, ссылки из закрепа, репосты, реклама, чужие записи и ручные исключения защищены.</p>
-<p>В основном списке сохраняем хештеги на МП, #ЦифровойКодЛета, #ПалитраМногопутешественника, слова «посетили», «благодарим», «побывали», «поделиться», «Фото:», «Многопутешественников», «Многопутешественники», «познакомились», «поблагодарили», «поиграем», «фотоальбом» и «фотомарафон» с согласованными формами.</p>
-<p>Для согласованных дополнительных записей регистрация, запись, ссылка или анонс имеют приоритет над словами о бесплатном участии и благотворительности. Другие исключения остаются в силе.</p>
-<label for="skip">Дополнительно сохранить по номерам</label><input id="skip" disabled maxlength="20000" autocomplete="off" placeholder="Через запятую">
-</details>
-<section aria-labelledby="operation129">
-<h2 id="operation129">Удаление со стены · № 166540421</h2>
-<p>Для запуска отдельно подтвердите показанные номера. Если одна запись изменилась, откладываем её. При потере доступа ко всей группе или сбое журнала обработка останавливается.</p>
-<p>Для паузы нажмите «Стоп» и дождитесь сообщения. Перед продолжением выполните сверку в том же профиле. Номера с неподтверждённым результатом не отправляются повторно.</p>
-<p id="progress" role="status" style="white-space:pre-wrap"></p>
-<button id="prepare" disabled>Показать к подтверждению</button>
-<button id="journal" disabled>Сохранить журнал TXT</button>
-<div id="confirm" hidden>
-<h2 id="title"></h2>
-<p id="onePreview" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
-<a id="firstLink" target="_blank" rel="noopener noreferrer">Открыть первую запись</a>
-<details><summary>Все номера этого запуска</summary><pre id="numbers"></pre></details>
-<p>Вместе с записями исчезнут комментарии и реакции. Восстановление не гарантировано. Сохраните нужные материалы заранее. Фотографии из альбомов отдельно не удаляются.</p>
-<label for="proof" id="prompt"></label>
-<input id="proof" autocomplete="off" maxlength="24">
-<label><input type="checkbox" id="agree" style="width:auto" autocomplete="off"> Я сверил номера и подтверждаю удаление указанных записей</label>
-<p><button id="erase" disabled style="background:#b62234;color:white">Удалить</button><button id="cancel">Отмена</button></p>
-</div>
-<button id="halt129" disabled>Стоп</button>
-<small>Оставьте приложение открытым. Записи обрабатываются по одной. «Стоп» отменяет следующие запросы. Уже отправленный запрос отменить нельзя. После остановки сохраните журнал и запустите полную сверку в этом же браузере. Автоматического продолжения нет.</small>
-</section>
+<header>МногоПутешественники · № 166540421 · 1.38</header>
+<h1>Итоговая сверка стены</h1>
+<p>Только чтение. Проверяем всю ленту, записи сообщества, закреп и отдельно 13 спорных номеров. Сравнение с прежней очередью выполняется по отчёту на компьютере.</p>
+<section><button id="run" disabled>Сверить стену и 13 постов</button><button id="stop" disabled>Стоп</button>
+<div role="status" id="status">Подключаемся к вк…</div>
+<button id="save" disabled>Сохранить отчёт TXT</button></section>
+<p>Оставьте страницу открытой. После проверки автоматически скачается VK-138.txt с текстами записей и результатами чтения. Не публикуйте его.</p>
 <script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="list.js?v=137"></script><script src="reviewed.js?v=137"></script>
-<script src="wall-pilot.js?v=137"></script></body></html>
+<script src="wall-pilot.js?v=138"></script></body></html>
