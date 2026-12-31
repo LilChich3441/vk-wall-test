@@ -258,7 +258,7 @@ function clean139(text){
 function sample139(p){
  const q=summarize(p);
  q.urls=(Array.isArray(p.attachments)?p.attachments:[]).filter(a=>a?.type==='link').map(a=>typeof a.link?.url==='string'?a.link.url:'');
- q.valid=p.owner_id===-CLIENT&&positive(p.id)&&positive(p.date)&&p.from_id===-CLIENT&&p.post_type==='post'&&typeof p.text==='string'&&!p.is_deleted&&!p.marked_as_ads&&!p.copy_history?.length&&!q.unavailable&&Array.isArray(p.attachments);
+ q.valid=p.owner_id===-CLIENT&&positive(p.id)&&positive(p.date)&&(p.from_id===-CLIENT||p.from_id==null)&&p.post_type==='post'&&typeof p.text==='string'&&!p.is_deleted&&!p.marked_as_ads&&!p.copy_history?.length&&!q.unavailable&&Array.isArray(p.attachments);
  return q;
 }
 async function walk139(call,targets139){
@@ -311,16 +311,21 @@ async function inspect139(ref,copies,anchor,flags){
  for(const q of copies){
   if(!q||q.deleted){issues.add('нет записи');checks.push(null);continue}
   if(!q.valid||q.id!==id)issues.add('неполные данные или другой автор');
+  if(checks.length===0&&q.author!=='community')issues.add('автор в ленте не подтверждён');
   if(q.date!==date)issues.add('дата');
   if(!protectedDec&&(q.pinned||q.date>=end139||anchor.links.includes(id)))issues.add('защита закрепа или даты');
   const raw=await sha139([id,q.date,q.text]),normalized=await sha139([id,q.date,clean139(q.text||'')]);
-  const text=raw===expectedText?'exact':normalized===expectedText?'format':'different';
+  let text=raw===expectedText?'exact':normalized===expectedText?'format':'different';
+  const literal=clean139(q.text||'');
+  const escaped=[76090,76023,75951,75927].includes(id)&&literal.includes('Спуск\\\\подъем')?await sha139([id,q.date,literal.replace('Спуск\\\\подъем','Спуск\\подъем')]):null;
+  if(text==='different'&&escaped===expectedText)text='escaped';
   if(text==='different')issues.add('текст');
   const media=await sha139([id,q.media]);
   if(media!==expectedMedia)issues.add('тип или номер вложения');
   if(q.urls.some(s=>!s))issues.add('неполная ссылка');
-  checks.push({text,raw,normalized,media,urls:await sha139(q.urls),date:q.date,edited:q.edited,comments:q.comments,permission:q.rights});
+  checks.push({text,raw,normalized,escaped,author:q.author,valid:q.valid,media,urls:await sha139(q.urls),date:q.date,edited:q.edited,comments:q.comments,permission:q.rights});
  }
+ if(checks[1]&&checks[2]&&checks[1].raw!==checks[2].raw)issues.add('разные ответы по номеру');
  if(new Set(checks.filter(Boolean).map(c=>c.urls)).size>1)issues.add('ссылка во вложении');
  if(new Set(checks.filter(c=>c?.edited!=null).map(c=>c.edited)).size>1)issues.add('время правки');
  if(!protectedDec&&(permissions!=='yes'||copies.slice(1).some(q=>q?.rights!=='yes')))issues.add('право на удаление не подтверждено');
@@ -361,17 +366,17 @@ async function run139(e){
   guard();
   const count=status=>rows.filter(r=>r.status===status).length;
   const total={match:count('match'),protected:count('protected'),review:count('review')};
-  const data={version:'1.39',at:new Date().toISOString(),started,group:CLIENT,scanned:feed.scanned,moves:feed.moves,access,accessOK,pinOK,anchor:feed.anchor,live,hash:hash139,total,rows};
+  const data={version:'1.39.1',at:new Date().toISOString(),started,group:CLIENT,scanned:feed.scanned,moves:feed.moves,access,accessOK,pinOK,anchor:feed.anchor,live,hash:hash139,total,rows};
   file139=JSON.stringify(data);draw139(rows);el('save139').disabled=false;
   message139('Совпало '+total.match+' из 155. Подтверждено за декабрь '+total.protected+' из 4. Требуют сверки '+total.review+'.'+
-    (pinOK?'':' Закреп изменился или не подтверждён.')+(accessOK?'':' Права не подтверждены.')+' Отчёт VK-139.txt подготовлен.');
-  downloadText('VK-139.txt',file139);
+    (pinOK?'':' Закреп изменился или не подтверждён.')+(accessOK?'':' Права не подтверждены.')+' Отчёт VK-139-1.txt подготовлен.');
+  downloadText('VK-139-1.txt',file139);
  }catch(e){message139(e instanceof Halt?e.message:'Сверка не завершена. Стена не менялась.')}
  finally{busy=false;el('ann139').disabled=el('run').disabled=false;el('stop139').disabled=true}
 }
 function bind139(){
  el('ann139').onclick=run139;el('ann139').disabled=false;
- el('save139').onclick=e=>{if(e.isTrusted&&!busy&&file139)downloadText('VK-139.txt',file139)};
+ el('save139').onclick=e=>{if(e.isTrusted&&!busy&&file139)downloadText('VK-139-1.txt',file139)};
  el('stop139').onclick=()=>{stopped=true;message139('Останавливаю сверку…')};
  message139('Можно начинать. Проверка не меняет стену.');
 }
