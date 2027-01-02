@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сверка до 1 августа · 1.41</title>
+<title>Сверка 1 221 записи · 1.42</title>
 <style>
 :root{color-scheme:light dark;--ink:#17243a;--bg:#fff;--light:#eff5fc;--muted:#52647c;--rule:#ccdaea;--accent:#1164c2}
 @media(prefers-color-scheme:dark){:root{--ink:#edf3ff;--bg:#191c22;--light:#222d3c;--muted:#b5c3d6;--rule:#3a4655;--accent:#2877d5}}
@@ -9,14 +9,25 @@
 header{color:var(--muted);font-size:13px}h1{font-size:22px;line-height:1.3;margin:10px 0}p{margin:8px 0}
 section{padding:16px;border:1px solid var(--rule);border-radius:14px;background:var(--light);margin:18px 0}
 button,input{font:inherit;border:1px solid var(--rule);border-radius:9px;padding:10px 14px}input{width:100%;margin:6px 0 12px}
-button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run141,#ann139,#run,#rights{color:#fff;background:var(--accent);border-color:transparent}
+button{cursor:pointer;background:var(--bg);color:var(--ink);margin:3px 4px 3px 0;font-weight:600}#run142,#run141,#ann139,#run,#rights{color:#fff;background:var(--accent);border-color:transparent}
 button:disabled{opacity:.52;cursor:default}#status,pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:550;margin:12px 0}
 small{display:block;color:var(--muted);margin:8px 0;font-size:13px}summary{cursor:pointer;font-weight:600}pre{max-height:350px;overflow:auto;font:14px/1.5 system-ui}
 h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(--accent)}
-#report139{font-weight:550}#rows139{padding-left:22px;max-height:360px;overflow:auto}#rows139 li{margin:7px 0}summary{font-weight:600}#msg141{font-weight:550;white-space:pre-line}#results141{padding-left:24px;overflow-wrap:anywhere;max-height:380px;overflow:auto}#results141 li{margin:8px 0}#list141{margin-top:14px}select{max-width:100%;margin-top:12px}</style></head>
+#report139{font-weight:550}#rows139{padding-left:22px;max-height:360px;overflow:auto}#rows139 li{margin:7px 0}summary{font-weight:600}#msg142,#msg141{font-weight:550;white-space:pre-line}#items142,#results141{padding-left:24px;overflow-wrap:anywhere;max-height:380px;overflow:auto}#items142 li,#results141 li{margin:8px 0}#list141{margin-top:14px}select{max-width:100%;margin-top:12px}</style></head>
 <body>
-<header>МногоПутешественники · № 166540421 · 1.41</header>
-<h1>Сверка записей до 1 августа 2026 года</h1>
+<header>МногоПутешественники · № 166540421 · 1.42</header>
+<h1>Сверка 1 221 записи</h1>
+<p>Основной список · 1 083. Без собственного текста · 113. «Спокойной ночи» из раздела с 67 записями · 25.</p>
+<p>Список фиксирован. Все 544 согласованные публикации, другие 255 спорных записей и 5 репостов с подписями остаются вне списка. Новые записи не добавляются.</p>
+<details><summary>Как проходит проверка</summary><p>Дважды читаем стену. Проверяем дату до 1 августа 2026 года, 00:00 мск, закреп и ссылки, текст, хештеги, признаки репоста, данные вложений и права. Изменённые и отсутствующие записи показываем отдельно. Содержимое медиа и тексты оригиналов репостов не проверяем.</p></details>
+<section><button id="run142" disabled>Сверить 1 221 без удаления</button><button id="stop142" disabled>Стоп</button>
+<p role="status" id="msg142">Подключаюсь к вк…</p>
+<button id="save142" disabled>Сохранить отчёт TXT</button>
+<small>Оставьте страницу открытой. Отчёт VK-142.txt с текстами скачается автоматически. Не публикуйте его.</small>
+<details id="list142" hidden><summary>Посмотреть записи</summary>
+<label>Раздел <select id="mode142"><option value="all">Весь список</option><option value="hold">Расхождения и пропуски</option><option value="main">Основной список</option><option value="empty">Без собственного текста</option><option value="night">Спокойной ночи</option><option value="manual">Пять репостов вне списка</option></select></label>
+<p id="num142"></p><ol id="items142"></ol><button id="more142" hidden>Ещё записи</button></details></section>
+<details><summary>Предыдущие проверки · без удаления</summary><h2>Первичная сверка до 1 августа 2026 года</h2>
 <p>Проверяем всю стену дважды. Записи с 1 августа 2026 года, 00:00 мск, закреп и записи по прямым ссылкам из него сохраняем. Старые списки исключений не применяем.</p>
 <details><summary>По каким словам сохраняем</summary>
 <p>фото, фотомарафон, фотоальбом, в фотоальбоме, побывали, посетили, благодарим, поиграем, фото:</p>
@@ -35,5 +46,5 @@ h2{font-size:18px}select{font:inherit;padding:5px;border-radius:6px}a{color:var(
 <div role="status" id="status">Подключаемся к вк…</div>
 <button id="save" disabled>Сохранить отчёт TXT</button></section>
 <p>Оставьте страницу открытой. После проверки автоматически скачается VK-138.txt с текстами записей и результатами чтения. Не публикуйте его.</p>
-</details></details><script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
-<script src="wall-pilot.js?v=141"></script></body></html>
+</details></details></details><script src="https://unpkg.com/@vkontakte/vk-bridge@2.15.11/dist/browser.min.js"></script>
+<script src="wall-pilot.js?v=142"></script></body></html>
