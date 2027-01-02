@@ -615,7 +615,7 @@ const same143=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const now143=()=>new Date().toISOString();
 const why143={...reasons142,details:'Нет точных данных вложения или репоста',direct:'Данные по номеру не совпали с лентой',comments:'Изменилось число комментариев',history:'Уже есть в журнале',denied:'Код вк 210',source:'Не совпадают автор или тип',permission:'Нет права администратора'};
 async function validate143(){
- check(CLIENT===166540421&&APP===54897590&&fixed143.length===1209&&id143.size===1209&&!id143.has(158476)&&
+ check(sent1431.size===26&&watch1431.every(id=>sent1431.has(id))&&CLIENT===166540421&&APP===54897590&&fixed143.length===1209&&id143.size===1209&&!id143.has(158476)&&
  fixed143.every(([id,n])=>positive(id)&&refs143.has(id)&&!manual142.includes(id)&&Number.isSafeInteger(n)&&n>=0)&&
  await hash142([fixed143,pin143])===sum143&&await hash142([fixed142,manual142])===sum142,'Ошибка контрольного списка.');
 }
@@ -712,7 +712,8 @@ async function prepare143(){
  const audit=await audit142(current,previous,access,flags,msg143);
  const rows=new Map(current.rows.map(p=>[p.id,p])),old=new Map(previous.rows.map(p=>[p.id,p]));
  const checks=audit.checks.filter(c=>id143.has(c.id)).map(c=>({...c,comments:id143.get(c.id)}));
- const log=ledger143(),used=new Set(log.map(x=>x.id)),extras=new Map();
+ const log=ledger143(),used=new Set([...sent1431,...log.map(x=>x.id)]),extras=new Map();
+ const prior=await previous1431(call,log,rows);
  check(checks.length===1209,'Не совпадает состав списка.');
  for(const c of checks){
   guard();const id=c.id,p=rows.get(id),q=old.get(id),extra=details143.get(p);
@@ -738,9 +739,74 @@ async function prepare143(){
  const approved=checks.filter(c=>c.reason==='ok').map(c=>c.id);
  const comments=approved.reduce((s,id)=>s+id143.get(id),0);
  guard();
- const data={version:'1.43',at:now143(),group:CLIENT,control:sum143,passes,access,pin:current.anchor,total:current.count,checks,approved,comments,history:log.length};
+ const data={version:'1.43.1',at:now143(),group:CLIENT,control:sum143,passes,access,pin:current.anchor,total:current.count,checks,approved,comments,history:log.length,blocked:used.size,prior};
  return {data,extras,created:Date.now(),log};
 }
+
+
+// The first 26 records were already sent in 1.43. Never send these IDs again.
+const sent1431=new Set(fixed143.slice(0,26).map(x=>x[0]));
+const watch1431=[160193,159882];
+const labels1431={visible:'есть на стене',absent:'не найден в ленте и по номеру',unknown:'нет однозначного результата'};
+function response1431(r,rejected){
+ const kind=rejected?'rejected':r?.response===1?'one':r?.response==null?'empty':typeof r.response;
+ const codes=[r,r?.error,r?.error_data,r?.error?.error_reason,r?.error_data?.error_reason]
+  .map(x=>x?.error_code).filter(x=>Number.isSafeInteger(x)&&x>0&&x<100000);
+ const distinct=[...new Set(codes)],n=distinct.length===1?distinct[0]:null;
+ const accepted=!rejected&&r?.response===1&&!r.error&&!r.error_data&&!r.error_code&&!distinct.length;
+ const state=accepted?'accepted':n===210&&r?.response==null?'210':n!=null?'error':'unknown';
+ return {state,kind,code:n==null?'':' Код вк '+n+'.'};
+}
+async function lookup1431(call,id){
+ guard();
+ try{
+  let result='unknown';
+  await direct143(call,[id],async(k,p,denied)=>{
+   if(denied)result='denied';
+   else if(!p||enabled(p.is_deleted))result='absent';
+   else if((p.is_deleted==null||p.is_deleted===0||p.is_deleted===false)&&positive(p.date))result='visible';
+  });
+  guard();return result;
+ }catch(e){
+  guard();if(!(e instanceof ReadError))throw e;
+  // Only a failed read of the uncertain ID is isolated. The next write still
+  // requires a valid community, pin, permissions and fresh post fingerprint.
+  return 'unavailable';
+ }
+}
+async function recheck1431(call,id,reads=[]){
+ for(const delay of [1100,2400]){
+  guard();await new Promise(r=>setTimeout(r,delay));guard();
+  reads.push(await lookup1431(call,id));
+ }
+ return reads.every(x=>x==='visible')?'visible':reads.every(x=>x==='absent')?'absent':'unknown';
+}
+async function previous1431(call,log,rows){
+ const ids=new Set(watch1431);
+ for(const x of log)if(x.state!=='confirmed'||rows.has(x.id))ids.add(x.id);
+ const records=[];
+ for(const id of ids){
+  const feed=rows.has(id)?'visible':'absent',reads=[];
+  msg143('Перепроверяю № '+id+' без удаления…');
+  const status=await recheck1431(call,id,reads);
+  records.push({id,feed,reads,result:feed===status?status:'unknown'});
+ }
+ return records;
+}
+async function after1431(call,entry,log){
+ const accepted=entry.state==='accepted';
+ entry.reads=[];
+ if(accepted){
+  const first=await lookup1431(call,entry.id);
+  entry.reads.push(first);
+  if(first==='absent'){entry.state='confirmed';persist143(log);return}
+ }
+ status143('№ '+entry.id+' · проверяю ещё два раза. Повторного удаления не будет.');
+ entry.result=await recheck1431(call,entry.id,entry.reads);
+ entry.state=entry.result==='visible'?'visible':'unknown';
+ persist143(log);
+}
+
 
 function arm143(){
  el('confirm143').hidden=true;el('yes143').disabled=true;
@@ -756,6 +822,7 @@ function reset143(){
 function draw143(data){
  const n=data.approved.length;
  msg143('На стене '+data.total+'. Прошли проверку '+n+' из 1 209. Вне запуска '+(1209-n)+'.\nСверка завершена. Стена не изменена.');
+ msg143(el('msg143').textContent+'\nУже отправлялись '+data.blocked+'. Повтора не будет.\n'+data.prior.slice(0,2).map(x=>'№ '+x.id+' · '+labels1431[x.result]).join('\n'));
  const ol=el('preview143');ol.replaceChildren();
  for(const c of [...data.checks].sort((a,b)=>Number(a.reason==='ok')-Number(b.reason==='ok'))){
   const li=document.createElement('li'),a=document.createElement('a');
@@ -776,7 +843,7 @@ async function run143(e){
   draw143(result.data);
   report143=JSON.stringify(result.data);el('save143').disabled=false;
   if(result.data.approved.length){ready143=result;el('file143').disabled=false}
-  downloadText('VK-143.txt',report143);
+  downloadText('VK-143-1.txt',report143);
  }catch(e){msg143(report143?'Сохраните отчёт кнопкой ниже.':(e instanceof Halt?e.message:'Сверка прервана. Проверьте доступ к локальному журналу.')+' Стена не изменена.')}
  finally{busy=false;lock141(false);el('stop143').disabled=true}
 }
@@ -797,7 +864,7 @@ async function unlockFile143(e){
 }
 async function perform143(plan,out){
  const {data,extras}=plan,allow=new Set(data.approved);
- check(allow.size>0&&allow.size<=1209&&allow.size===data.approved.length&&same143(data.approved,data.checks.filter(c=>c.reason==='ok').map(c=>c.id))&&data.approved.every(id=>id143.has(id)&&extras.has(id)),'Список изменился.');
+ check(allow.size>0&&allow.size<=1209&&allow.size===data.approved.length&&same143(data.approved,data.checks.filter(c=>c.reason==='ok').map(c=>c.id))&&data.approved.every(id=>id143.has(id)&&!sent1431.has(id)&&extras.has(id)),'Список изменился.');
  await validate143();guard();
  const log=ledger143();check(same143(log,plan.log)&&log.every(x=>!allow.has(x.id)),'Изменился журнал. Повторите сверку.');
  out.log=log;persist143(log);
@@ -816,7 +883,7 @@ async function perform143(plan,out){
   else if(!same143(extra,extras.get(id)))skip(id,'details');
  }
  for(const id of outside143(current.rows,eligible))skip(id,'link');
- let fails=0,done=0;
+ let done=0;
  for(const [i,id] of data.approved.entries()){
   guard();if(!eligible.has(id))continue;
   status143('№ '+id+' · '+(i+1)+' из '+allow.size+'. Подтверждено за запуск '+done+'. Пропущено '+out.skips.length+'.');
@@ -830,31 +897,34 @@ async function perform143(plan,out){
   if(reason!=='ok'){skip(id,reason);continue}
   await new Promise(resolve=>setTimeout(resolve,Math.max(0,next-Date.now())));
   guard();
-  check(plan===ready143&&unlock143&&CLIENT===166540421&&allow.has(id)&&eligible.has(id)&&id143.has(id)&&!pin143.links.includes(id)&&
+  check(plan===ready143&&unlock143&&CLIENT===166540421&&allow.has(id)&&eligible.has(id)&&id143.has(id)&&!sent1431.has(id)&&!pin143.links.includes(id)&&
     !log.some(x=>x.id===id)&&same143(ledger143(),log),'Список или журнал изменился. Остановка.');
-  const entry={id,at:now143(),state:'pending'};
+  const entry={id,at:now143(),state:'pending',hidden:document.hidden===true};
   log.push(entry);persist143(log);
   next=Date.now()+650;
-  let r;
+  let r,rejected=false;
   try{r=await timed(bridge.send('VKWebAppCallAPIMethod',{method:'wall.delete',params:{owner_id:-CLIENT,post_id:id,access_token:token,v:'5.199'}}),25000)}
-  catch(e){r={error:e?.error_data?.error_reason||e?.error||e}}
-  entry.code=code(r);
-  entry.state=r?.response===1&&!r.error&&!r.error_data&&!entry.code?'accepted':entry.code===' Код вк 210.'?'210':entry.code?'error':'unknown';
+  catch(e){r=e;rejected=true}
+  Object.assign(entry,response1431(r,rejected));
+  entry.ms=Math.max(0,Date.now()-Date.parse(entry.at));
   persist143(log);guard();
   if(entry.state==='210'){skip(id,'denied');continue}
-  check(entry.state==='accepted','Нет однозначного подтверждения по № '+id+'.'+entry.code+' Повтора не будет.');
-  await direct143(call,[id],async(k,p,denied)=>{
-   entry.state=denied?'unknown':!p||enabled(p.is_deleted)?'confirmed':'visible';
-  });
-  persist143(log);
-  if(entry.state==='confirmed'){done++;fails=0}else fails++;
-  check(fails<3,'Три результата не подтверждены. Проверьте журнал.');
+  check(entry.state!=='error','Остановка по № '+id+'.'+entry.code+' Повтора не будет.');
+  await after1431(call,entry,log);
+  guard();
+  if(entry.state==='confirmed')done++;
+  else{
+   skip(id,entry.result||'unknown');
+   // Never retry a write. Revalidate access and the pinned post before moving on.
+   await rights();
+  }
+
  }
  guard();status143('Проверяю остаток по всей стене…');
  const last=await feed(call,'all',status143);
  check(last.stable,'Итоговая лента менялась. Сохраните журнал и повторите сверку.');
  const present=new Set(last.rows.map(p=>p.id));
- out.final={total:last.count,present:fixed143.filter(([id])=>present.has(id)).map(([id])=>id)};
+ out.final={total:last.count,present:fixed143.filter(([id])=>present.has(id)).map(([id])=>id),review:log.filter(x=>x.state!=='confirmed'||present.has(x.id)).map(x=>({id:x.id,visible:present.has(x.id),state:x.state}))};
 }
 function ask143(e){
  arm143();if(!e.isTrusted||el('delete143').disabled||busy)return;
@@ -865,7 +935,7 @@ async function launch143(e){
  if(!e.isTrusted||busy||el('confirm143').hidden||el('yes143').disabled)return;
  arm143();if(el('delete143').disabled)return;
  const plan=ready143;
- const out={version:'1.43',group:CLIENT,control:sum143,started:now143(),approved:plan.data.approved,log:null,skips:[],final:null};
+ const out={version:'1.43.1',group:CLIENT,control:sum143,started:now143(),approved:plan.data.approved,log:null,skips:[],final:null};
  busy=true;stopped=false;rev143++;lock141(true);
  for(const id of ['count143','accept143','file143','delete143','log143'])el(id).disabled=true;
  el('pause143').disabled=false;
@@ -884,17 +954,17 @@ async function launch143(e){
   out.confirmed=(out.log||[]).filter(x=>x.state==='confirmed'&&!out.final?.present.includes(x.id)).length;
   logFile143=JSON.stringify(out);el('log143').disabled=false;
   status143(out.outcome+' Подтверждено по журналу '+out.confirmed+' из 1 209. Пропущено за запуск '+out.skips.length+'.'+(out.final?' В ленте из списка '+out.final.present.length+'.':' Итоговая лента не сверена.'));
-  try{downloadText('VK-143-log.txt',logFile143)}catch{status143(el('status143').textContent+' Сохраните журнал кнопкой ниже.')}
+  try{downloadText('VK-143-1-log.txt',logFile143)}catch{status143(el('status143').textContent+' Сохраните журнал кнопкой ниже.')}
  }
 }
 function bind143(){
  el('run143').onclick=run143;el('run143').disabled=false;
  el('stop143').onclick=()=>{stopped=true;msg143('Останавливаю сверку…')};
- el('save143').onclick=e=>{if(e.isTrusted&&!busy&&report143)downloadText('VK-143.txt',report143)};
+ el('save143').onclick=e=>{if(e.isTrusted&&!busy&&report143)downloadText('VK-143-1.txt',report143)};
  el('file143').onchange=unlockFile143;el('count143').oninput=arm143;el('accept143').onchange=arm143;
  el('delete143').onclick=ask143;el('yes143').onclick=launch143;el('no143').onclick=arm143;
  el('pause143').onclick=()=>{stopped=true;status143('Останавливаю. Отправленный запрос может выполниться.')};
- el('log143').onclick=e=>{if(e.isTrusted&&!busy&&logFile143)downloadText('VK-143-log.txt',logFile143)};
+ el('log143').onclick=e=>{if(e.isTrusted&&!busy&&logFile143)downloadText('VK-143-1-log.txt',logFile143)};
  msg143('Можно начинать. Сверка не меняет стену.');
 }
 
